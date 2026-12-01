@@ -25,8 +25,9 @@
 //! Second Life viewer, Firestorm and Alchemy read bin_conf.dat, which has no
 //! lock to wait for.
 
-const SERVICE: &str = "Aurora Viewer";
-const MFA_SERVICE: &str = "Aurora Viewer MFA";
+// BORAILIS: the keyring entries of this build (docs/borailis-hooks.md)
+const SERVICE: &str = crate::branding::KEYRING[0];
+const MFA_SERVICE: &str = crate::branding::KEYRING[1];
 const MFA_LIFETIME: u64 = 30 * 24 * 60 * 60;
 
 /// Firestorm LLLoginInstance::saveMFAHash: separate protected map per user/grid.
@@ -1857,7 +1858,8 @@ fn run(backend: &impl Backend, job: Job, now: u64) -> Option<Done> {
 /// (LLFloaterPreferenceProxy::onBtnOk): one entry of the credential store,
 /// never the settings file, the log or a report. With no store at hand
 /// nothing is kept, and the login says the credentials are missing.
-const PROXY_SERVICE: &str = "Aurora Viewer Proxy";
+// BORAILIS: the keyring entries of this build (docs/borailis-hooks.md)
+const PROXY_SERVICE: &str = crate::branding::KEYRING[2];
 const PROXY_ACCOUNT: &str = "SOCKS5";
 
 #[derive(serde::Serialize, serde::Deserialize)]

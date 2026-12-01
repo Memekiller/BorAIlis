@@ -18,3 +18,7 @@ semver = "1"
 
 [lints]
 workspace = true
+
+# BORAILIS: the downstream build's own name to the grid (docs/borailis-hooks.md)
+[features]
+borailis = []

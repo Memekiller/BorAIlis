@@ -224,7 +224,7 @@ xr-static-loader = ["aurora-render/xr-static-loader"]
 dlss = ["aurora-render/dlss"]
 # BORAILIS: the agent bridge, on in this fork so every check builds it
 # (docs/borailis-hooks.md)
-borailis = ["dep:borailis-bridge"]
+borailis = ["dep:borailis-bridge", "aurora-net/borailis", "aurora-version/borailis"]
 default = ["borailis"]
 
 # libmimalloc-sys is never named in the sources: it is listed only to hold

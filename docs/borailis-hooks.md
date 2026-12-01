@@ -22,3 +22,18 @@ same commit.
 | `crates/aurora-viewer/src/app.rs` | `self.borailis_frame()` after `pump_network_events` | Requests and events once a frame |
 | `crates/aurora-viewer/src/app.rs` | `self.borailis_hold_keys(&mut i, dt)` in `update_move_input`, after the Controls window's held keys | `IbashoAgent move` held like keys |
 | `crates/aurora-viewer/src/app/rlva_selftest.rs` | `self.agent_bridge.observe(&self.world, &event)` in `receive_event` | IMs, teleports and object properties for the bridge's events |
+| `crates/aurora-viewer/Cargo.toml` | `borailis` also turns on `aurora-net/borailis` and `aurora-version/borailis` | The grid and web servers see BorAIlis's name |
+| `crates/aurora-net/Cargo.toml`, `crates/aurora-version/Cargo.toml` | a `borailis` feature | The two switches below |
+| `crates/aurora-net/src/login.rs` | `CHANNEL` is `"BorAIlis"` with the feature (also the L$ purchase's `viewerChannel`) | The login names this build, never Aurora |
+| `crates/aurora-version/src/lib.rs` | `user_agent()` is `BorAIlis/<version>` with the feature | HTTP requests name this build |
+| `crates/aurora-version/tests/version.rs` | the User-Agent test expects either name | Follows the switch above |
+| `crates/aurora-i18n/src/lib.rs` | `set_product_name`; `text`, `format` and `lookup` put it in place of "Aurora Viewer" | Every message names BorAIlis without touching the catalogues; `branding::KEEP` lists those that stay about Aurora |
+| `crates/aurora-viewer/src/main.rs` | `mod branding;` and `branding::init()` first in `main` | Branding in one fork-owned file (`branding.rs`) |
+| `crates/aurora-viewer/src/settings.rs`, `logging.rs`, `blender_live/token.rs`, `blender_live/installer.rs` | `crate::branding::project_dirs()` in place of Aurora's `ProjectDirs` (6 calls) | BorAIlis's own settings, cache, logs, plug-ins and Blender Live files |
+| `crates/aurora-viewer/src/credentials.rs` | the keyring services from `branding::KEYRING` | Saved logins apart from Aurora's |
+| `crates/aurora-viewer/src/snapshot/mod.rs` | the pictures folder is `branding::NAME` | Snapshots apart from Aurora's |
+| `crates/aurora-viewer/src/app.rs` | `LOGO_PNG` from `branding` | Window icon, splash, login screen, About, notifications |
+| `crates/aurora-viewer/src/ui/icons.rs` | the "wolf" brand mark from `branding::MARK_SVG` | No wolf in this build |
+| `crates/aurora-viewer/src/cli.rs` | `DESKTOP_ID` from `branding` | Linux desktop identity apart from Aurora's |
+| `crates/aurora-viewer/src/ui/about.rs` | the banner's name; `branding::MODIFIED_NOTICE` under the third-party line | GPLv3 §5(a), TRADEMARKS.md "Modified versions" |
+| `crates/aurora-viewer/src/updater.rs` | no update checks in a release build with the feature | Aurora's releases would replace BorAIlis |

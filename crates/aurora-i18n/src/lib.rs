@@ -492,7 +492,8 @@ pub fn available_languages() -> impl Iterator<Item = (&'static str, &'static str
 
 /// Resolve a persisted semantic message key without allocating a fallback.
 pub fn lookup(key: &str) -> Option<&'static str> {
-    plain_message(current(), key).map(wrap)
+    // BORAILIS: a product name in place of Aurora Viewer's (docs/borailis-hooks.md)
+    plain_message(current(), key).map(wrap).map(|t| product(key, t))
 }
 
 /// Recover the key of a borrowed plain label for command metadata. Exact string
@@ -529,7 +530,49 @@ pub fn language_menu_order(items: &mut [(&str, &str)], system: &str) {
 }
 
 pub fn text(key: &'static str) -> &'static str {
-    wrap(plain(current(), key))
+    // BORAILIS: a product name in place of Aurora Viewer's (docs/borailis-hooks.md)
+    product(key, wrap(plain(current(), key)))
+}
+
+// BORAILIS: a downstream build's own name in place of "Aurora Viewer" in the
+// interface (docs/borailis-hooks.md). None in Aurora's own build.
+static PRODUCT: OnceLock<(&'static str, &'static [&'static str])> = OnceLock::new();
+static PRODUCT_TEXTS: LazyLock<RwLock<HashMap<usize, &'static str>>> = LazyLock::new(Default::default);
+const AURORA_VIEWER: &str = "Aurora Viewer";
+
+/// A modified version's name: shown wherever a message says "Aurora Viewer",
+/// except in the messages of `keep` (those about Aurora itself: its team,
+/// its wiki, its privacy policy). Set once, at startup.
+pub fn set_product_name(name: &'static str, keep: &'static [&'static str]) {
+    let _ = PRODUCT.set((name, keep));
+}
+
+fn product(key: &str, text: &'static str) -> &'static str {
+    let Some((name, keep)) = PRODUCT.get() else {
+        return text;
+    };
+    if renamed(key, text, name, keep).is_none() {
+        return text;
+    }
+    let at = text.as_ptr() as usize;
+    if let Some(done) = PRODUCT_TEXTS.read().unwrap_or_else(|e| e.into_inner()).get(&at) {
+        return done;
+    }
+    let done: &'static str = Box::leak(renamed(key, text, name, keep).unwrap_or_default().into_boxed_str());
+    PRODUCT_TEXTS.write().unwrap_or_else(|e| e.into_inner()).insert(at, done);
+    done
+}
+
+fn product_owned(key: &str, text: String) -> String {
+    match PRODUCT.get().and_then(|(name, keep)| renamed(key, &text, name, keep)) {
+        Some(done) => done,
+        None => text,
+    }
+}
+
+/// The message with `name` for "Aurora Viewer", `None` when it keeps its text.
+fn renamed(key: &str, text: &str, name: &str, keep: &[&str]) -> Option<String> {
+    (text.contains(AURORA_VIEWER) && !keep.contains(&key)).then(|| text.replace(AURORA_VIEWER, name))
 }
 
 /// Tea::setCurrency / setRegionCurrency: the symbol shown in place of "L$"
@@ -625,7 +668,8 @@ fn render(catalog: &Catalog, key: &str, args: &FluentArgs<'_>) -> Option<String>
 }
 
 pub fn format(key: &'static str, args: &FluentArgs<'_>) -> String {
-    wrap_owned(format_catalog(current(), key, args))
+    // BORAILIS: a product name in place of Aurora Viewer's (docs/borailis-hooks.md)
+    product_owned(key, wrap_owned(format_catalog(current(), key, args)))
 }
 
 pub fn format_in(language: &str, key: &'static str, args: &FluentArgs<'_>) -> String {
@@ -722,6 +766,17 @@ macro_rules! tr_in {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_product_name_replaces_aurora_viewer_except_in_kept_messages() {
+        let keep = ["about-aurora-team"];
+        assert_eq!(
+            renamed("exit-title", "Close Aurora Viewer?", "BorAIlis", &keep).as_deref(),
+            Some("Close BorAIlis?")
+        );
+        assert_eq!(renamed("about-aurora-team", "the Aurora Viewer team", "BorAIlis", &keep), None);
+        assert_eq!(renamed("ui-aurora-style", "Aurora style", "BorAIlis", &keep), None);
+    }
 
     fn fixture(code: &str, source: &str) -> Catalog {
         let mut bundle = FluentBundle::new_concurrent(vec![code.parse().unwrap()]);

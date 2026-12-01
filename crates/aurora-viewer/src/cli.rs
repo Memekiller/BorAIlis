@@ -301,7 +301,8 @@ impl TitleParts<'_> {
 /// Viewer's `com.secondlife.indra.viewer` is shared by every viewer of its
 /// family, so Aurora does not take it.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-pub const DESKTOP_ID: &str = "aurora-viewer";
+// BORAILIS: this build's desktop identity (docs/borailis-hooks.md)
+pub const DESKTOP_ID: &str = crate::branding::DESKTOP_ID;
 
 /// Window attributes with the [`DESKTOP_ID`] on Linux; elsewhere unchanged.
 pub fn with_desktop_id(attrs: winit::window::WindowAttributes) -> winit::window::WindowAttributes {

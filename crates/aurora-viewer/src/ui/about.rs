@@ -279,7 +279,8 @@ fn hero(ui: &mut egui::Ui, p: &Palette, logo: Option<&egui::TextureHandle>) {
         }
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 4.0;
-            ui.label(sheet::semibold(ui, "Aurora Viewer", 22.0, p.ink));
+            // BORAILIS: this build's name (docs/borailis-hooks.md)
+            ui.label(sheet::semibold(ui, crate::branding::NAME, 22.0, p.ink));
             ui.label(RichText::new(crate::ui::login::client_tagline()).size(12.0).color(p.violet_pale));
             ui.add(
                 egui::Label::new(
@@ -289,6 +290,10 @@ fn hero(ui: &mut egui::Ui, p: &Palette, logo: Option<&egui::TextureHandle>) {
                 )
                 .wrap(),
             );
+            // BORAILIS: a modified version says so (docs/borailis-hooks.md)
+            if let Some(notice) = crate::branding::MODIFIED_NOTICE {
+                ui.add(egui::Label::new(RichText::new(notice).size(11.5).color(p.muted)).wrap());
+            }
             ui.add_space(4.0);
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);

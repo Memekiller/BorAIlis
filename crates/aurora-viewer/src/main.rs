@@ -34,6 +34,8 @@ mod dlss_install;
 // `crash/report.rs`): to bring it back, uncomment every line marked "Bug
 // report form (disabled, see main.rs)".
 // mod bug_report;
+// BORAILIS: the product's name, logo and folders, in one place (docs/borailis-hooks.md)
+mod branding;
 mod build;
 mod cache;
 mod cache_key;
@@ -196,6 +198,8 @@ mod gpu_hints {
 
 fn main() -> anyhow::Result<()> {
     allocator::refused::this_is_the_main_thread();
+    // BORAILIS: the product's name for every message (docs/borailis-hooks.md)
+    branding::init();
     // Preferences › Graphics › Overlays, read from the file alone: nothing
     // else of the viewer has started yet
     let allow_overlays = settings::Settings::allow_overlays_at_start();

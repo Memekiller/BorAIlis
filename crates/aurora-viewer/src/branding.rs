@@ -1,0 +1,98 @@
+//! BorAIlis's branding, all in one place (docs/borailis-hooks.md). BorAIlis
+//! is a modified version of Aurora Viewer; with the `borailis` feature
+//! every product name, logo, data folder and keyring entry below is
+//! BorAIlis's own, never Aurora's (TRADEMARKS.md, "Modified versions"), and
+//! Aurora's copyright and licence notices stay in the About window. Without
+//! the feature they are Aurora's, unchanged.
+//!
+//! What is not here: the login's channel and the HTTP User-Agent, which the
+//! `borailis` features of `aurora-net` and `aurora-version` switch, and the
+//! "Aurora Viewer" of the interface's messages, which `aurora_i18n`
+//! replaces once [`init`] names the product.
+
+/// The product's name.
+#[cfg(feature = "borailis")]
+pub const NAME: &str = "BorAIlis";
+#[cfg(not(feature = "borailis"))]
+pub const NAME: &str = "Aurora Viewer";
+
+/// The logo: window icon, splash, login screen, About, notifications.
+/// BorAIlis's is a placeholder (assets/borailis/), not the Aurora wolf.
+#[cfg(feature = "borailis")]
+pub const LOGO_PNG: &[u8] = include_bytes!("../../../assets/borailis/borailis-logo.png");
+#[cfg(not(feature = "borailis"))]
+pub const LOGO_PNG: &[u8] = include_bytes!("../../../assets/branding/aurora-logo.png");
+
+/// The one-colour mark of the interface's brand button.
+#[cfg(feature = "borailis")]
+pub const MARK_SVG: &[u8] = include_bytes!("../../../assets/borailis/borailis-logo-white.svg");
+#[cfg(not(feature = "borailis"))]
+pub const MARK_SVG: &[u8] = include_bytes!("../../../assets/branding/aurora-logo-white.svg");
+
+/// The window's identity on the Linux desktop (Wayland app_id, X11
+/// WM_CLASS): BorAIlis's windows are not grouped with Aurora's.
+#[cfg(feature = "borailis")]
+pub const DESKTOP_ID: &str = "borailis";
+#[cfg(not(feature = "borailis"))]
+pub const DESKTOP_ID: &str = "aurora-viewer";
+
+/// The system keyring's services: BorAIlis never reads Aurora's saved
+/// logins, nor writes over them.
+#[cfg(feature = "borailis")]
+pub const KEYRING: [&str; 3] = ["BorAIlis", "BorAIlis MFA", "BorAIlis Proxy"];
+#[cfg(not(feature = "borailis"))]
+pub const KEYRING: [&str; 3] = ["Aurora Viewer", "Aurora Viewer MFA", "Aurora Viewer Proxy"];
+
+/// The application's folders (settings, cache, logs, plug-ins, Blender
+/// Live): BorAIlis's own, so it never shares a file with an Aurora
+/// installation. The agent bridge (borailis-bridge `settings::Paths`) uses
+/// the same.
+pub fn project_dirs() -> Option<directories::ProjectDirs> {
+    #[cfg(feature = "borailis")]
+    let (org, app) = ("BorAIlis", "BorAIlis");
+    #[cfg(not(feature = "borailis"))]
+    let (org, app) = ("Aurora", "AuroraViewer");
+    directories::ProjectDirs::from("org", org, app)
+}
+
+/// The About window's line under Aurora's notices (GPLv3 §5(a)).
+#[cfg(feature = "borailis")]
+pub const MODIFIED_NOTICE: Option<&str> = Some(
+    "BorAIlis is a modified version of Aurora Viewer (github.com/Aurora-Viewer/Aurora-Viewer), changed by the \
+     BorAIlis contributors from December 2026 on. It is not made, endorsed or supported by the Aurora Viewer team.",
+);
+#[cfg(not(feature = "borailis"))]
+pub const MODIFIED_NOTICE: Option<&str> = None;
+
+/// Messages that say "Aurora Viewer" about Aurora itself, which keep it:
+/// its team, its wiki, its privacy policy, the demo's sample link.
+#[cfg(feature = "borailis")]
+const KEEP: &[&str] = &[
+    "nameplate-aurora-staff-tooltip",
+    "ui-bars-wiki",
+    "ui-options-privacy-policy-hint",
+    "demo-aurora-viewer-developer",
+    "notecard-markdown-demo",
+];
+
+/// At startup, before any message is shown.
+pub fn init() {
+    #[cfg(feature = "borailis")]
+    aurora_i18n::set_product_name(NAME, KEEP);
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_brand_is_borailis_own() {
+        if cfg!(feature = "borailis") {
+            assert_eq!(super::NAME, "BorAIlis");
+            assert!(super::KEYRING.iter().all(|s| !s.contains("Aurora")));
+            assert_ne!(super::LOGO_PNG, include_bytes!("../../../assets/branding/aurora-logo.png"));
+            if let Some(d) = super::project_dirs() {
+                let p = d.config_dir().to_string_lossy().to_lowercase();
+                assert!(p.contains("borailis") && !p.contains("aurora"), "{p}");
+            }
+        }
+    }
+}
