@@ -793,6 +793,7 @@ dependencies = [
  "base64 0.23.1",
  "bevy_mikktspace",
  "block2 0.6.2",
+ "borailis-bridge",
  "chrono",
  "chrono-tz",
  "crc32fast",

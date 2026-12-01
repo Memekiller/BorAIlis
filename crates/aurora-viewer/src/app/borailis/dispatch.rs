@@ -1,0 +1,563 @@
+//! The ops `borailis_bridge` lets through, carried out by the viewer's own
+//! paths.
+
+use super::super::App;
+use aurora_net::{NetCommand, TouchSurface};
+use borailis_bridge::events::{Event, MoveEnd, SessionType, Whereabouts, vec3};
+use borailis_bridge::movement::{Ended, heading_of_yaw};
+use borailis_bridge::objects::{ObjectView, PendingQuery};
+use borailis_bridge::ops::{ChatKind, ImTarget, Op, SitTarget};
+use borailis_bridge::policy::{self, SettingChange};
+use borailis_bridge::request::{Ticket, error};
+use borailis_bridge::{Incoming, Llsd};
+use glam::Vec3;
+use std::time::{Duration, Instant};
+use uuid::Uuid;
+
+/// LLStartUp's states the daemon may ask about (getStateTable).
+const STATES: &[&str] = &["STATE_LOGIN_WAIT", "STATE_PRECACHE", "STATE_STARTED"];
+
+impl App {
+    fn borailis_answer(&mut self, ticket: &Ticket, body: Llsd) {
+        if let Some(b) = self.agent_bridge.bridge.as_mut() {
+            b.answer(ticket, body);
+        }
+    }
+
+    fn borailis_emit(&mut self, ev: Event) {
+        if let Some(b) = self.agent_bridge.bridge.as_mut() {
+            b.emit(ev);
+        }
+    }
+
+    pub(super) fn borailis_whereabouts(&self) -> Whereabouts {
+        let p = self.world.agent.position;
+        Whereabouts {
+            pos: [p.x, p.y, p.z],
+            region: self.world.region_name(),
+            heading: heading_of_yaw(self.world.agent.yaw),
+            sitting: self.world.agent.is_sitting(),
+            flying: self.world.agent.flying,
+        }
+    }
+
+    pub(super) fn borailis_move_ended(&mut self, e: Ended) {
+        let at = self.borailis_whereabouts();
+        let moved = Vec3::from(at.pos).distance(Vec3::from(e.from));
+        if let Some(ticket) = &e.waiting {
+            let mut m = Llsd::new_map();
+            m.insert("id", e.id);
+            m.insert("reason", e.reason.name());
+            m.insert("secs", e.secs as f64);
+            m.insert("moved", moved as f64);
+            at.fill(&mut m);
+            self.borailis_answer(ticket, m);
+        }
+        self.borailis_emit(Event::MoveDone {
+            id: e.id,
+            reason: e.reason,
+            secs: e.secs,
+            moved,
+            at,
+        });
+    }
+
+    pub(super) fn borailis_dispatch(&mut self, i: Incoming) {
+        let Incoming { op, ticket } = i;
+        let reply = match op {
+            Op::GetId => {
+                let mut m = Llsd::new_map();
+                m.insert("id", self.world.agent_id);
+                m
+            }
+            Op::GetPosition => {
+                let p = self.world.agent.position;
+                let mut m = Llsd::new_map();
+                m.insert("region", vec3([p.x, p.y, p.z]));
+                if let Some(g) = self.world.agent_global() {
+                    m.insert("global", Llsd::Array(vec![Llsd::Real(g.x), Llsd::Real(g.y), Llsd::Real(g.z)]));
+                }
+                m.insert("region_name", self.world.region_name());
+                m
+            }
+            Op::People { dist } => self.borailis_people(dist),
+            Op::Messages => match self.agent_bridge.bridge.as_mut() {
+                Some(b) => b.messages(),
+                None => return,
+            },
+            Op::Move(args) => {
+                let at = self.borailis_whereabouts();
+                let wait = args.wait;
+                let secs = args.secs;
+                let waiting = wait.then(|| ticket.clone());
+                let (id, replaced) = self.agent_bridge.mover.start(args, at.pos, waiting, Instant::now());
+                if let Some(r) = replaced {
+                    self.borailis_move_ended(r);
+                }
+                if wait {
+                    return;
+                }
+                let mut m = Llsd::new_map();
+                m.insert("id", id);
+                m.insert("secs", secs as f64);
+                at.fill(&mut m);
+                m
+            }
+            Op::Stop => {
+                let ended = self.agent_bridge.mover.finish(MoveEnd::Stop, Instant::now());
+                let mut m = Llsd::new_map();
+                m.insert("was_moving", ended.is_some());
+                self.borailis_whereabouts().fill(&mut m);
+                if let Some(e) = ended {
+                    self.borailis_move_ended(e);
+                }
+                m
+            }
+            Op::ObjectsNearby(a) => {
+                let now = Instant::now();
+                let mut views = self.borailis_object_views(a.attachments);
+                views.retain(|v| v.dist <= a.dist);
+                views.sort_by(|x, y| x.dist.total_cmp(&y.dist));
+                // without a query the nearest `limit` are enough; with one,
+                // the names must come before the filter
+                if a.query.is_none() {
+                    views.truncate(a.limit);
+                }
+                self.agent_bridge.queries.push(PendingQuery {
+                    ticket,
+                    ids: views.iter().map(|v| v.id).collect(),
+                    missing: Vec::new(),
+                    fetch: a.fetch,
+                    deadline: now + Duration::from_secs_f32(a.timeout),
+                    nearby: true,
+                    query: a.query,
+                    limit: a.limit,
+                });
+                return;
+            }
+            Op::ObjectsGet(a) => {
+                let views = self.borailis_object_views(true);
+                let (ids, missing): (Vec<Uuid>, Vec<Uuid>) = a.ids.iter().partition(|id| views.iter().any(|v| v.id == **id));
+                self.agent_bridge.queries.push(PendingQuery {
+                    ticket,
+                    ids,
+                    missing,
+                    fetch: a.fetch,
+                    deadline: Instant::now() + Duration::from_secs_f32(a.timeout),
+                    nearby: false,
+                    query: None,
+                    limit: usize::MAX,
+                });
+                return;
+            }
+            Op::Teleport { region, pos } => {
+                if self.teleport_to_location(region.clone(), Vec3::from(pos)) {
+                    Llsd::new_map()
+                } else {
+                    error(format!("the teleport to {region} didn't start (unknown region, or refused)"))
+                }
+            }
+            Op::Sit(target) => self.borailis_sit(target),
+            Op::Stand => {
+                self.send(NetCommand::OneShotControl(aurora_net::control::STAND_UP));
+                Llsd::new_map()
+            }
+            Op::Touch { id, face } => match self.borailis_object_key(&id) {
+                Some(key) => {
+                    let surface = TouchSurface {
+                        face,
+                        ..Default::default()
+                    };
+                    self.send(NetCommand::ObjectGrab {
+                        handle: key.region,
+                        local_id: key.local_id,
+                        offset: Vec3::ZERO,
+                        surface,
+                    });
+                    self.send(NetCommand::ObjectRelease {
+                        handle: key.region,
+                        local_id: key.local_id,
+                        surface,
+                    });
+                    Llsd::new_map()
+                }
+                None => error("no such object in view"),
+            },
+            Op::SendChat { message, channel, kind } => {
+                let counts = channel == 0;
+                let chat_type = match kind {
+                    ChatKind::Whisper => aurora_net::ChatType::Whisper,
+                    ChatKind::Normal => aurora_net::ChatType::Normal,
+                    ChatKind::Shout => aurora_net::ChatType::Shout,
+                };
+                self.send(NetCommand::Chat {
+                    message,
+                    channel,
+                    chat_type,
+                });
+                if counts && let Some(b) = self.agent_bridge.bridge.as_mut() {
+                    b.record_message();
+                }
+                Llsd::new_map()
+            }
+            Op::ImSend { message, to } => self.borailis_im(message, to),
+            Op::SettingGet { key } => self.borailis_setting_get(&key),
+            Op::SettingSet { key, value } => self.borailis_setting_set(&key, value),
+            // nothing is forwarded yet (notifications are a later phase);
+            // the daemon's connect-time request is taken
+            Op::NotificationsForward => Llsd::new_map(),
+            Op::PostStartupState => {
+                self.agent_bridge.state_posted = None;
+                self.borailis_post_state();
+                Llsd::new_map()
+            }
+            Op::GetStateTable => {
+                let mut m = Llsd::new_map();
+                m.insert("states", Llsd::Array(STATES.iter().map(|s| Llsd::from(*s)).collect()));
+                m
+            }
+            Op::Quit { force } => {
+                self.borailis_answer(&ticket, Llsd::new_map());
+                if force {
+                    self.confirm_exit(crate::ui::exit::Action::Quit);
+                } else {
+                    self.request_exit();
+                }
+                return;
+            }
+        };
+        self.borailis_answer(&ticket, reply);
+    }
+
+    fn borailis_object_key(&self, id: &Uuid) -> Option<crate::world::objects::ObjKey> {
+        let idx = self.world.objects.index_of_uuid(id)?;
+        self.world.objects.get(idx).map(|o| o.key)
+    }
+
+    fn borailis_sit(&mut self, target: SitTarget) -> Llsd {
+        let id = match target {
+            SitTarget::Object(id) => id,
+            // the nearest object within 3 m of the position
+            SitTarget::Position(p) => {
+                let p = Vec3::from(p);
+                let near = self
+                    .borailis_object_views(false)
+                    .into_iter()
+                    .map(|v| (Vec3::from(v.pos).distance(p), v.id))
+                    .filter(|(d, _)| *d <= 3.0)
+                    .min_by(|a, b| a.0.total_cmp(&b.0));
+                match near {
+                    Some((_, id)) => id,
+                    None => return error("no object within 3 m of that position"),
+                }
+            }
+        };
+        let Some(key) = self.borailis_object_key(&id) else {
+            return error("no such object in view");
+        };
+        self.send(NetCommand::RequestSit {
+            handle: key.region,
+            target: id,
+            offset: Vec3::ZERO,
+        });
+        Llsd::new_map()
+    }
+
+    fn borailis_im(&mut self, message: String, to: ImTarget) -> Llsd {
+        let me = self.world.agent_id;
+        let (session, other, kind) = match to {
+            ImTarget::Agent(id) => {
+                if self.world.mutes.is_muted_id(&id) {
+                    return error("that resident is blocked; the person unblocks them");
+                }
+                self.world.own_im(id, &message);
+                self.send(NetCommand::SendIm {
+                    to: id,
+                    message: message.clone(),
+                });
+                // LLIMMgr::computeSessionID: the two ids xored
+                let session = Uuid::from_u128(id.as_u128() ^ me.as_u128());
+                (session, id, SessionType::P2p)
+            }
+            ImTarget::Group(group) => {
+                if !self.world.is_group_session(&group) {
+                    self.world.start_group_chat(group, false);
+                }
+                self.world.send_session_im(group, &message);
+                (group, group, SessionType::Group)
+            }
+            ImTarget::Session(session) => {
+                if !self.world.is_group_session(&session) {
+                    return error("no such group or conference session open");
+                }
+                self.world.send_session_im(session, &message);
+                (session, session, SessionType::Conference)
+            }
+        };
+        if let Some(b) = self.agent_bridge.bridge.as_mut() {
+            b.record_message();
+        }
+        let ts = borailis_bridge::unix_now();
+        self.borailis_emit(Event::Im {
+            incoming: false,
+            session_id: session,
+            session_type: kind,
+            session_name: String::new(),
+            other_id: other,
+            from: String::new(),
+            message,
+            offline: false,
+            dialog: 0,
+            timestamp: ts,
+        });
+        let mut m = Llsd::new_map();
+        m.insert("session_id", session);
+        m
+    }
+
+    fn borailis_people(&self, dist: f32) -> Llsd {
+        let me = self.world.agent.position;
+        let mut people: Vec<(f32, Llsd)> = crate::world::radar::sightings(&self.world)
+            .into_iter()
+            .filter_map(|s| {
+                let pos = s.position;
+                let d = if s.altitude_known {
+                    pos.distance(me)
+                } else {
+                    Vec3::new(pos.x - me.x, pos.y - me.y, 0.0).length()
+                };
+                (d <= dist).then(|| {
+                    let mut m = Llsd::new_map();
+                    m.insert("id", s.id);
+                    let display = self.world.person_name(&s.id).unwrap_or_default();
+                    m.insert("display_name", display);
+                    m.insert("username", username(self.world.legacy_name(&s.id).as_deref().unwrap_or("")));
+                    m.insert("pos", vec3([pos.x, pos.y, pos.z]));
+                    m.insert("dist", d as f64);
+                    m.insert("friend", self.world.social.is_friend(&s.id));
+                    m.insert("sitting", s.sitting);
+                    (d, m)
+                })
+            })
+            .collect();
+        people.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut m = Llsd::new_map();
+        m.insert("people", Llsd::Array(people.into_iter().map(|(_, p)| p).collect()));
+        m
+    }
+
+    fn borailis_setting_get(&self, key: &str) -> Llsd {
+        let Some(b) = self.agent_bridge.bridge.as_ref() else {
+            return error("no agent bridge");
+        };
+        let value = match key {
+            policy::MESSAGE_CAP => Llsd::from(b.settings.max_messages_per_day),
+            policy::SPECTATOR => Llsd::from(b.settings.spectator),
+            policy::ALLOW_LAND => Llsd::from(b.settings.allow_land_buy),
+            policy::ALLOW_CURRENCY => Llsd::from(b.settings.allow_currency_buy),
+            policy::MATURITY => Llsd::from(self.world.agent_access().preferred as i32),
+            policy::CURRENT_GRID => Llsd::from(crate::world::chat_log::grid_name(
+                &self.settings.grid,
+                &self.settings.custom_login_uri,
+                self.demo,
+            )),
+            _ => self.agent_bridge.ignored.get(key).cloned().unwrap_or(Llsd::Integer(0)),
+        };
+        let mut m = Llsd::new_map();
+        m.insert("value", value);
+        m
+    }
+
+    fn borailis_setting_set(&mut self, key: &str, value: Llsd) -> Llsd {
+        let Some(b) = self.agent_bridge.bridge.as_ref() else {
+            return error("no agent bridge");
+        };
+        let cap = b.settings.max_messages_per_day;
+        let maturity = self.world.agent_access().preferred;
+        match policy::check_set(key, &value, cap, maturity) {
+            Ok(SettingChange::MessageCap(n)) => {
+                if let Some(b) = self.agent_bridge.bridge.as_mut() {
+                    b.lower_message_cap(n);
+                }
+            }
+            Ok(SettingChange::Maturity(n)) => {
+                if n < maturity {
+                    self.send(NetCommand::SetMaturityPreference(n));
+                }
+            }
+            Ok(SettingChange::Ignored(v)) => {
+                self.agent_bridge.ignored.insert(key.to_owned(), v);
+            }
+            Err(r) => {
+                let reply = r.reply();
+                if let Some(b) = self.agent_bridge.bridge.as_mut() {
+                    b.emit(Event::Refused(r));
+                }
+                return reply;
+            }
+        }
+        Llsd::new_map()
+    }
+
+    /// What the object updates tell about the objects in view: the roots
+    /// (and the worn ones with `attachments`), positions in the agent's
+    /// region's frame.
+    pub(super) fn borailis_object_views(&self, attachments: bool) -> Vec<ObjectView> {
+        use std::collections::HashMap;
+        const PCODE_VOLUME: u8 = 9;
+        const PCODE_AVATAR: u8 = 47;
+        let me = self.world.agent.position;
+        // (region, parent local id) -> prims, seated avatars
+        let mut children: HashMap<(aurora_net::RegionHandle, u32), (u32, bool)> = HashMap::new();
+        for (_, o) in self.world.objects.iter() {
+            if o.parent_id != 0 {
+                let e = children.entry((o.key.region, o.parent_id)).or_default();
+                if o.pcode == PCODE_AVATAR {
+                    e.1 = true;
+                } else {
+                    e.0 += 1;
+                }
+            }
+        }
+        let mut out = Vec::new();
+        for (_, o) in self.world.objects.iter() {
+            if o.pcode != PCODE_VOLUME || o.full_id.is_nil() {
+                continue;
+            }
+            let mut attached_to = None;
+            let mut attach_point = 0u8;
+            if o.parent_id != 0 {
+                let parent = self
+                    .world
+                    .objects
+                    .index_of(&crate::world::objects::ObjKey {
+                        region: o.key.region,
+                        local_id: o.parent_id,
+                    })
+                    .and_then(|i| self.world.objects.get(i));
+                match parent {
+                    Some(p) if p.pcode == PCODE_AVATAR && attachments => {
+                        attached_to = Some(p.full_id);
+                        // ATTACHMENT_ID_FROM_STATE
+                        attach_point = ((o.state & 0xF0) >> 4) | ((o.state & 0x0F) << 4);
+                    }
+                    _ => continue,
+                }
+            }
+            let Some(offset) = self.world.region_offset(o.key.region) else {
+                continue;
+            };
+            let pos = o.position + offset;
+            let (prims, seated) = children.get(&(o.key.region, o.key.local_id)).copied().unwrap_or_default();
+            let shape = if o.volume.is_mesh() {
+                "mesh"
+            } else if o.volume.sculpt.is_some() {
+                "sculpt"
+            } else {
+                "prim"
+            };
+            out.push(ObjectView {
+                id: o.full_id,
+                local_id: o.key.local_id,
+                pos: [pos.x, pos.y, pos.z],
+                rot: [o.rotation.x, o.rotation.y, o.rotation.z, o.rotation.w],
+                scale: [o.scale.x, o.scale.y, o.scale.z],
+                dist: pos.distance(me),
+                shape,
+                prims: prims + 1,
+                seated,
+                text: o.text.clone(),
+                text_color: o.text_color,
+                flags: o.update_flags,
+                click_action: o.click_action,
+                attached_to,
+                attach_point,
+                hud: (31..=38).contains(&attach_point),
+                owner_id: o.owner_id,
+            });
+        }
+        out
+    }
+
+    /// Ask for the properties the waiting queries need, within the
+    /// throttle, and answer those whose answers are in or whose time ran out.
+    pub(super) fn borailis_queries(&mut self) {
+        if self.agent_bridge.queries.is_empty() {
+            return;
+        }
+        let now = Instant::now();
+        let wanted: Vec<Uuid> = self
+            .agent_bridge
+            .queries
+            .iter()
+            .filter(|q| q.fetch)
+            .flat_map(|q| q.ids.iter().copied())
+            .collect();
+        for id in self.agent_bridge.props.to_ask(&wanted, now) {
+            if let Some(key) = self.borailis_object_key(&id) {
+                self.send(NetCommand::RequestObjectProperties {
+                    handle: key.region,
+                    object: id,
+                });
+            }
+        }
+        let queries = std::mem::take(&mut self.agent_bridge.queries);
+        let views = self.borailis_object_views(true);
+        let mut keep = Vec::new();
+        for q in queries {
+            let complete = !q.fetch || q.ids.iter().all(|id| self.agent_bridge.props.get(id, now).is_some());
+            let timed_out = now >= q.deadline;
+            if !complete && !timed_out {
+                keep.push(q);
+                continue;
+            }
+            let mut list = Vec::new();
+            for id in &q.ids {
+                let Some(v) = views.iter().find(|v| v.id == *id) else {
+                    continue;
+                };
+                let props = self.agent_bridge.props.get(id, now);
+                if let Some(query) = &q.query
+                    && !v.matches(query, props)
+                {
+                    continue;
+                }
+                list.push(v.to_llsd(props));
+                if list.len() >= q.limit {
+                    break;
+                }
+            }
+            let mut m = Llsd::new_map();
+            m.insert("objects", Llsd::Array(list));
+            if !complete {
+                m.insert("timed_out", true);
+            }
+            if !q.missing.is_empty() {
+                m.insert("missing", Llsd::Array(q.missing.iter().map(|id| Llsd::Uuid(*id)).collect()));
+            }
+            self.borailis_answer(&q.ticket, m);
+        }
+        self.agent_bridge.queries = keep;
+    }
+}
+
+/// A legacy name as a username: "Ann Example" → "ann.example",
+/// "Ann Resident" → "ann" (Second Life's usernames).
+fn username(legacy: &str) -> String {
+    let mut parts = legacy.split_whitespace();
+    let first = parts.next().unwrap_or("").to_lowercase();
+    match parts.next() {
+        Some(last) if !last.eq_ignore_ascii_case("resident") => format!("{first}.{}", last.to_lowercase()),
+        _ => first,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn usernames_from_legacy_names() {
+        assert_eq!(super::username("Ann Example"), "ann.example");
+        assert_eq!(super::username("Ann Resident"), "ann");
+        assert_eq!(super::username(""), "");
+    }
+}

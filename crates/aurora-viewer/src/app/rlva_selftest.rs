@@ -50,6 +50,10 @@ impl App {
         if matches!(event, NetEvent::ObjectUpdates { .. }) {
             self.flush_object_sounds();
         }
+        // BORAILIS: the agent bridge hears chat, IMs, teleports and object
+        // properties (docs/borailis-hooks.md)
+        #[cfg(feature = "borailis")]
+        self.agent_bridge.observe(&self.world, &event);
         // (named only while profiling: a slow one says which event it was)
         let name = self.frame_profile.enabled().then(|| crate::frame_profile::debug_head(&event, 48));
         let started = Instant::now();

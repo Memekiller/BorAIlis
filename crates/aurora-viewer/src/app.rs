@@ -225,6 +225,7 @@ macro_rules! timed {
     }};
 }
 
+// BORAILIS: the agent bridge's adapter (docs/borailis-hooks.md)
 mod about;
 mod animation_explorer;
 mod ao;
@@ -234,6 +235,8 @@ mod area_search;
 mod attention;
 mod audio_mute;
 mod avatar_render_settings;
+#[cfg(feature = "borailis")]
+pub(crate) mod borailis;
 mod bridge;
 mod busy_pause;
 mod gaming_mode;
@@ -749,6 +752,9 @@ pub struct App {
     vr_at_start: bool,
     vr_world_since: Option<Instant>,
     input: MoveInput,
+    // BORAILIS: the agent bridge (docs/borailis-hooks.md)
+    #[cfg(feature = "borailis")]
+    agent_bridge: borailis::AgentBridge,
     joystick: joystick::State,
     /// Game Controls: GameControlData and the controller's local control.
     game_control: game_control::State,
@@ -2572,6 +2578,9 @@ impl App {
             vr_at_start: crate::cli::get().vr,
             vr_world_since: None,
             input: MoveInput::default(),
+            // BORAILIS: the agent bridge (docs/borailis-hooks.md)
+            #[cfg(feature = "borailis")]
+            agent_bridge: Default::default(),
             joystick: Default::default(),
             game_control: Default::default(),
             down: HashSet::new(),
@@ -11413,6 +11422,9 @@ impl App {
         i.strafe_right |= held(Action::StrafeRight);
         i.up |= held(Action::Up);
         i.down |= held(Action::Down);
+        // BORAILIS: the agent bridge's `move`, held like keys (docs/borailis-hooks.md)
+        #[cfg(feature = "borailis")]
+        self.borailis_hold_keys(&mut i, dt);
         if matches!(
             self.vr_mode,
             Some(crate::camera::VrView::FirstPerson | crate::camera::VrView::Flycam)
@@ -13076,6 +13088,9 @@ impl App {
         if !still {
             self.pump_network_events(t_ev);
         }
+        // BORAILIS: the agent bridge's requests and events (docs/borailis-hooks.md)
+        #[cfg(feature = "borailis")]
+        self.borailis_frame();
         self.poll_inventory_offers();
         self.world.inventory.trash_origins.poll();
         self.net_profile.events_left(self.net.events.len());

@@ -117,6 +117,12 @@ fn parse(args: impl Iterator<Item = String>) -> Cli {
     let mut cli = Cli::default();
     let mut args = args.peekable();
     while let Some(a) = args.next() {
+        // BORAILIS: `--leap CMD`, the agent bridge's child, taken before the
+        // command could be read as a SLURL (docs/borailis-hooks.md)
+        #[cfg(feature = "borailis")]
+        if crate::app::borailis::cli_arg(&a, &mut args) {
+            continue;
+        }
         if a == "-h" || a == "--help" {
             cli.help = true;
         } else if a == "-V" || a == "--version" {

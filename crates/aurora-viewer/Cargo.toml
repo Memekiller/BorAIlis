@@ -33,6 +33,8 @@ aurora-texture-pack = { path = "../aurora-texture-pack" }
 aurora-audio = { version = "0.1.0", path = "../aurora-audio" }
 aurora-editor-sync = { version = "0.1.0", path = "../aurora-editor-sync" }
 aurora-llsd = { version = "0.1.0", path = "../aurora-llsd" }
+# BORAILIS: the agent bridge (docs/borailis-hooks.md)
+borailis-bridge = { version = "0.1.0", path = "../borailis-bridge", optional = true }
 aurora-media = { version = "0.1.0", path = "../aurora-media" }
 aurora-net = { version = "0.1.0", path = "../aurora-net" }
 aurora-prim = { version = "0.1.0", path = "../aurora-prim" }
@@ -220,6 +222,10 @@ xr-static-loader = ["aurora-render/xr-static-loader"]
 # NVIDIA DLSS (aurora-render dlss.rs), from files the user installs (Linux,
 # Windows x86-64); off by default (docs/DLSS.md)
 dlss = ["aurora-render/dlss"]
+# BORAILIS: the agent bridge, on in this fork so every check builds it
+# (docs/borailis-hooks.md)
+borailis = ["dep:borailis-bridge"]
+default = ["borailis"]
 
 # libmimalloc-sys is never named in the sources: it is listed only to hold
 # the version mimalloc builds (see the comment above its line)

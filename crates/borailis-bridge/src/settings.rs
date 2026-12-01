@@ -59,7 +59,13 @@ pub struct Paths {
 }
 
 impl Paths {
+    /// `BORAILIS_HOME` (tests, demos): every file under that folder
+    /// instead, so a test run never touches the person's own settings.
     pub fn system() -> Option<Paths> {
+        if let Some(home) = std::env::var_os("BORAILIS_HOME").filter(|h| !h.is_empty()) {
+            let home = PathBuf::from(home);
+            return Some(Paths::under(&home.join("config"), &home.join("data")));
+        }
         let dirs = directories::ProjectDirs::from("org", "BorAIlis", "BorAIlis")?;
         Some(Paths::under(dirs.config_dir(), dirs.data_local_dir()))
     }
