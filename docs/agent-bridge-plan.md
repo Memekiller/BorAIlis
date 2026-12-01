@@ -24,7 +24,7 @@ code from scratch.
 | Where it lives | A new crate, `crates/borailis-bridge`, holds the protocol, op parsing, policy, counters and the spectator/idle state. A thin adapter module, `crates/aurora-viewer/src/borailis/`, turns parsed ops into `App` calls and world events into bridge events. Both sit behind the `borailis` cargo feature. |
 | Main loop | The LEAP I/O runs on two plain threads (stdin reader, stdout writer) connected by bounded crossbeam channels. Once per frame `App` drains a bounded number of requests next to `pump_network_events` and pushes events without blocking. Nothing in the frame waits on the child. |
 | Hooks into Aurora | About 8 small hooks, each behind `#[cfg(feature = "borailis")]` and marked `// BORAILIS:`, all listed in `docs/borailis-hooks.md` (§4.3). |
-| Safety | Enforced inside the viewer at `App::send_from`, the single choke point that every `NetCommand` already goes through (and the one RLVa uses). This covers the UI and the bridge alike, the same way Ibasho's limits work. |
+| Safety | Enforced inside the viewer. No L$ caps (decided, §10): the agent spends what the account has. The hard rules are about the machine: no files outside the bridge's sandbox folders, no programs, no URLs. Grid-side checks (message cap, buying L$ with real money) sit at `App::send_from`, the single choke point that every `NetCommand` already goes through (and the one RLVa uses). |
 | MVP | LEAP handshake and command pump, `IbashoEvents` (chat, im, move_done, refused), `IbashoIM send`, `LLChatBar sendChat`, `IbashoAgent people`, `IbashoObjects nearby`/`get`, `IbashoAgent move`/`stop`, `LLAgent requestTeleport`/`requestSit`/`requestStand`/`requestTouch`/`getPosition`, a minimal `LLViewerControl get`, and `StartupState`. Section 6 has the details. |
 
 ## 1. Constraints that shape the design
@@ -124,7 +124,7 @@ Ibasho's own pumps (`Ibasho*`) and the stock Linden Lab pumps it calls
 | `find {prefix}` | scan of `world/objects.rs` | Have, S |
 | `request {ids}` | `RequestObjectPropertiesFamily` → `object_properties` events | Have, S |
 | `select`, `deselect`, `selection` | `BuildCmd::Select`/`Deselect` and the build tool's selection (`build::`) | Have, S |
-| `buy {id, price}` | `NC::BuyObject` after `NC::RequestPayPrice`/properties; held to the spending caps (§5) | Have + policy, S |
+| `buy {id, price}` | `NC::BuyObject` after `NC::RequestPayPrice`/properties; `price` must equal the current price, as in Ibasho | Have, S |
 
 ### 2.4 `IbashoBuild`
 
@@ -141,7 +141,7 @@ Ibasho's own pumps (`Ibasho*`) and the stock Linden Lab pumps it calls
 | Op | Aurora | State |
 |---|---|---|
 | `balance` | `world` balance (`NE::Balance`), `NC::RequestBalance` | Have, S |
-| `pay {to, amount, desc}` | `NC::PayResident` / `NC::PayObject` (`app/pay.rs`); caps in §5 | Have + policy, S |
+| `pay {to, amount, desc}` | `NC::PayResident` / `NC::PayObject` (`app/pay.rs`); no caps (§5), refused only if the balance can't cover it | Have, S |
 | `give {to, item_id \| folder_id}` | `NC::OfferInventory` | Have, S |
 | `attach`, `detach`, `attachPoints` | `NC::RezAttachments`, `NC::DetachAttachments`/`DetachObject`, attachment table in `aurora-net/src/objects.rs` | Have, S |
 | `offerFriendship`, `offerTeleport`, `requestTeleport` | `NC::SendImDialog` (friendship), `NC::OfferTeleport`, lure-request IM dialog | Have, S |
@@ -156,7 +156,7 @@ Ibasho's own pumps (`Ibasho*`) and the stock Linden Lab pumps it calls
 | `findRegion` | `NC::MapNameRequest` → `NE::MapBlocks` (`world/worldmap.rs`) | Have, S |
 | `findPlaces` | `NC::DirQuery` + `NC::ParcelInfoRequest` (`session_search.rs`) | Have, M |
 | `textureStats` | `aurora-render` texture budget numbers; the shape will differ | Partial, M (low priority) |
-| `upload`, `uploadMesh` | `NC::UploadAsset`, `QuoteMesh`, `UploadMesh` exist, but **these ops take local file paths**, which your rules forbid on the bridge (decision D1) | Refused for now |
+| `upload`, `uploadMesh` | `NC::UploadAsset`, `QuoteMesh`, `UploadMesh` exist; paths are accepted **only inside the bridge's sandbox folder** (§5.1) | Partial + sandbox, M |
 | `wearables`, `createWearable`, `editWearable`, `rebake` | `NC::CreateInventoryWearable`, `SaveWearable`, `UploadBake`, appearance editor model | Partial, L |
 | `move {forward, strafe, up, turn, secs, run, fly, face, wait}` / `stop` | `NetClient::set_controls(AgentControls)` and the movement module (`movement/`, `app/movement.rs`). Needs a bridge-owned "held keys" source merged into the per-frame controls, a turn rate and the `move_done` event. Scripts that take controls see these as keys, because they go through the same control flags | Missing glue, M |
 | `probeGround {points, top, depth}` | terrain heights (`world` terrain) plus a downward ray against loaded objects (the scene pick already used by `click_pick.rs`) | Partial, M |
@@ -183,7 +183,7 @@ marked ★.
 | `LLStartUp postStartupState`★, `getStateTable` | App screen state | Have, S |
 | `LLAppViewer requestQuit`, `forceQuit` | `App::confirm_exit` | Have, S |
 | `LLInventory *`, `LLAppearance *`, `LLGesture *` | `world/inventory`, outfits (`aurora-net/src/outfits`), gestures | Have, M |
-| `LLViewerWindow saveSnapshot {filename}` | snapshots exist, but **this writes a local file** (decision D1) | Refused for now |
+| `LLViewerWindow saveSnapshot {filename}` | snapshots exist; `filename` is accepted only inside the sandbox's `shots/` folder (§5.1) | Partial + sandbox, S |
 | `UI getValue` (balance), `UI call World.EnvSettings` | balance; the local sky presets (`app/env_apply.rs`) | Have, S |
 | `/rpc` (script editor JSON-RPC) | Aurora already has `aurora-editor-sync`, the same protocol over WebSocket on 127.0.0.1 | Have; the daemon's link-up needs checking, M, later |
 | `LLWindow`, `LLFloaterReg`, `UI call` (other), `LLURLDispatcher`, `LLCommandDispatcher` | never served. They also fail your "no files, programs or URLs" rule | Refused |
@@ -303,8 +303,8 @@ that the viewer enforces them itself. The policy module is pure
 (`borailis-bridge/src/policy`), and it is applied at two points:
 
 1. **At the bridge, per op, before dispatch.** It refuses ops outside the
-   served list; ops with local paths (`upload`, `uploadMesh`,
-   `saveSnapshot`); `LLWindow`, `LLFloaterReg`, `UI call` (except the sky),
+   served list; paths outside the sandbox (§5.1); `LLWindow`,
+   `LLFloaterReg`, `UI call` (except the sky),
    the URL dispatchers and `LLNotifications requestAdd`; `respond` to
    notifications that open pages (`LoadWebPage`, `GotoURL`, the URL floater,
    `NE::LoadUrl`/`UrlFloater`) or to Terms of Service and MFA prompts;
@@ -312,38 +312,87 @@ that the viewer enforces them itself. The policy module is pure
    path, a program, a URL or the login; chat lines that would be viewer
    commands; everything before login except the startup, quit and `_command`
    introspection ops.
-2. **At `App::send_from`, for every `NetCommand`, whatever its source.**
-   - `PayResident`, `PayObject`, `BuyObject`, parcel passes, land buys and
-     currency buys are **refused by default**, from the UI too, once the
-     `borailis` feature is on and the bridge is enabled. *(Decision D2:
-     should the UI be capped as well, or only the bridge? Ibasho caps both.)*
-   - When the person enables spending in Preferences: there is a per-payment
-     maximum and an **L$-per-day cap** (Second Life time day, America/Los
-     Angeles, the same clock Aurora's SLT display uses). Pending payments
-     count until they are answered. Land and L$ purchases stay off unless
-     each one is enabled separately.
+2. **At `App::send_from`, for bridge-originated `NetCommand`s.** (The UI
+   is left alone: these checks apply only to what the bridge sends.)
+   - **Money (decided: no caps).** Paying, buying objects and parcel passes
+     go through with no per-payment or per-day limit. The agent spends what
+     the account holds, and a payment the balance can't cover is refused
+     before it is sent. Two things stay off by default because they reach
+     past the L$ balance into real money: **buying L$** (it charges the
+     account's payment method) and **buying land** (on Second Life it can
+     raise the account's monthly tier fee). Each has its own Preferences
+     switch, which the bridge cannot change. Every payment still posts a
+     `money` event, so the person can follow what was spent.
    - Outgoing local chat on channel 0 and IMs (`NC::Chat`, `NC::SendIm`, the
-     friendship and teleport dialogs) count toward a daily message cap.
+     friendship and teleport dialogs) count toward a daily message cap
+     (Second Life time day, the same clock Aurora's SLT display uses).
      The default is 3,000, under Linden Lab's 5,000/day scripted-agent
-     limit.
+     limit. This is a grid policy limit, not a spending cap.
    - Every refusal shows a local notice (an `aurora_i18n::tr!` key in en,
      fr and ja) and posts `{event: "refused", what, reason}` on
      `IbashoEvents`.
-   - Counters persist in the bridge's own state file, so a restart does not
-     reset them. The bridge can read the caps (`LLViewerControl get
-     IbashoMax…`), and it can only **lower** them, never raise them, as
-     Ibasho's daemon does.
-3. **The bridge never reads or writes local files, launches programs or
-   opens URLs.** Every op that could do so is refused, nothing in the
-   adapter calls `open::`, `std::process` or the file APIs on behalf of an
-   op, and a unit test asserts that the served op list contains none of the
-   path, URL or program keys.
+   - The message counter persists in the bridge's own state file, so a
+     restart does not reset it. The bridge can read the message cap
+     (`LLViewerControl get IbashoMaxMessagesPerDay`) and only **lower** it.
+     Ibasho's daemon also sets `IbashoMaxPayment`, `IbashoMaxSessionSpend`
+     and `IbashoMaxUploadCost` at connect: BorAIlis accepts those `set`s
+     and reports the values back, but they limit nothing (no money caps),
+     so the daemon needs no change. Ibasho's daemon still applies its own
+     caps from its `config.toml`; to lift them there too, set them high in
+     that file.
+3. **The bridge never launches programs or opens URLs, and touches files
+   only inside its sandbox (§5.1).** Nothing in the adapter calls `open::`
+   or `std::process` on behalf of an op, and a unit test asserts that every
+   path, URL or program key in the served ops goes through the sandbox
+   check or is refused.
 4. **Linden Lab grids.** Linden Lab's Scripted Agent policy requires a
    driven account to be flagged as a scripted agent. On the built-in SL
    grids (`grids.rs` knows them), the bridge answers only `_command` and quit
    until the person ticks "This account is flagged as a scripted agent" in
    the BorAIlis Preferences. The bridge cannot change that setting. Custom
    (OpenSim) grids are not gated.
+
+### 5.1 The sandbox folder
+
+Uploads and snapshots are allowed, but only inside a folder tree the viewer
+owns for the agent. It sits in BorAIlis's own data folder (§8), never
+Aurora's:
+
+```
+<BorAIlis data>/agent/
+├─ uploads/    the agent puts files to upload here (textures, sounds, animations, models)
+├─ shots/      snapshots are written here, and only here
+└─ staging/    viewer-only: copies of what is being uploaded, cleared after an hour
+```
+
+- **Paths.** An op may give a path relative to `uploads/` (or `shots/` for
+  a snapshot), or an absolute path that resolves inside it. The viewer
+  canonicalizes the path and refuses `..`, symlinks, junctions, alternate
+  data streams (`file:stream`), device names (`CON`, `\\?\`…) and anything
+  that ends up outside the folder after resolution.
+- **No time-of-check/time-of-use gap.** The viewer opens the file, checks
+  where the *open handle* really is, reads it, and uploads from that copy in
+  `staging/`. Swapping the file or a folder for a link after the check
+  cannot reach anything else.
+- **Models.** For `.gltf` and `.dae`, every file the model references
+  (buffers, images, LOD and physics files) must be named relative to the
+  model, inside the same folder or below, and is copied into `staging/`
+  with it. A COLLADA file with a `DOCTYPE` is refused (XML entity tricks).
+  `data:` URIs are not read, as in Ibasho.
+- **Snapshots.** `filename` is reduced to a file name inside `shots/`, with
+  the extension forced from the format. An existing file is never
+  overwritten: a numbered name is chosen instead.
+- **Sizes.** Each file is capped (textures 64 MiB, models 256 MiB including
+  their references), and `shots/` and `staging/` are pruned, so a looping
+  agent cannot fill the disk.
+- **The person's side.** Preferences shows the folder with an "Open folder"
+  button (that click is the person's, not the bridge's). Ibasho's daemon
+  stages its own copies first. Pointing its `agent.folder` setting at
+  `<BorAIlis data>/agent/uploads` makes its paths land inside the sandbox,
+  so the tooling needs no code change.
+- **Not a real OS sandbox.** These checks keep bridge ops from naming files
+  elsewhere. They don't confine the LEAP child process: that is the
+  person's own program, running as the person.
 
 ## 6. MVP: the first working loop
 
@@ -361,8 +410,8 @@ events.
 | Awareness | `IbashoAgent people`; `IbashoObjects nearby` and `get` with the property throttle and cache; `LLAgent getPosition`, `getID` |
 | Motion | `IbashoAgent move`/`stop`; `LLAgent requestTeleport`; `requestSit`, `requestStand`, `requestTouch` |
 | Settings | `LLViewerControl get` for `CurrentGrid` and the `Ibasho*` caps only (enough for the daemon's start-up), and `set` limited to lowering caps |
-| Policy | the served-op allowlist, the pre-login gate, the message cap, pay/buy refused, the Linden Lab grid gate |
-| Not in the MVP | notifications forwarding, build ops, money ops (beyond refusing them), inventory and appearance, spectator, idle FPS, branding, the `/rpc` script editor |
+| Policy | the served-op allowlist, the pre-login gate, the message cap, the Linden Lab grid gate |
+| Not in the MVP | notifications forwarding, build ops, money ops, uploads and snapshots (with the sandbox), inventory and appearance, spectator, idle FPS, branding and separate data folders, the `/rpc` script editor |
 
 **Daemon compatibility check.** At connect time `daemon.py` calls
 `getAPIs`, checks for `IbashoAgent`, lists the ops of the four Ibasho APIs,
@@ -381,8 +430,8 @@ falls back to treating the viewer as stock.
 3. LEAP framing and handshake, with unit tests (random-bytes test included).
 4. `_command` pump and the pump/op registry with `getAPIs`/`getAPI`.
 5. Op argument parsing for the MVP ops, with unit tests.
-6. Policy: the allowlist, pre-login gate, message counter and money refusal,
-   with unit tests.
+6. Policy: the allowlist, pre-login gate and message counter, with unit
+   tests.
 7. Viewer adapter: `--leap`, the enable switch, child process, frame drain.
 8. Events: chat, im, teleport, StartupState.
 9. Ops: sendChat, IM send, people, getPosition/getID.
@@ -398,10 +447,15 @@ falls back to treating the viewer as stock.
   It keeps resize, close, focus, scale-factor and redraw events.
   `device_event` mouse motion is dropped too. Mouselook does not grab or
   hide the real cursor (`set_mouselook_grab`, `cursor_hold.rs`). Bridge ops
-  still work because they never go through winit. It can be toggled from
-  `IbashoAgent spectator {on}` and from Preferences/Advanced. Like Ibasho,
-  it is on at every launch while the bridge is enabled and is not saved
-  (decision D3). Size: M.
+  still work because they never go through winit.
+  **A toggle (decided):** a saved setting, off by default, switched from
+  three places: `IbashoAgent spectator {on}`, the BorAIlis Preferences
+  page, and a toolbar button showing whether it is on. While spectating,
+  the person can't click the toolbar or Preferences, so the guard lets
+  exactly one key chord through, **Ctrl+Alt+Shift+S**, which turns
+  spectator off. It is a fixed escape hatch, not rebindable and not sent to
+  the world. The window's title bar, the taskbar and closing the window
+  keep working, as in Ibasho. Size: M.
 - **Idle FPS.** `idle.rs` tracks the last request time. When no request has
   arrived for `idle_after` seconds (default 5) while in world, not
   teleporting and not on autopilot, the cap becomes `idle_fps` (default 0 =
@@ -429,12 +483,23 @@ falls back to treating the viewer as stock.
   `THIRD-PARTY-LICENSES.md`. It adds: "BorAIlis is a modified version of
   Aurora Viewer, changed from <date> on; it is not made or endorsed by the
   Aurora Viewer team." (TRADEMARKS.md "Modified versions", GPLv3 §5(a).)
-- **Separate data folders.** BorAIlis keeps its settings, cache, logs and
-  keyring entries apart from Aurora's (Aurora uses
-  `ProjectDirs::from("org", "Aurora", "AuroraViewer")` and the keyring
-  services in `credentials.rs`), so the two can run side by side without
-  sharing settings or saved logins. *(Decision D4: separate, which is my
-  recommendation, or shared with Aurora.)*
+- **Separate data folders (decided).** BorAIlis never reads or writes
+  Aurora's files. Every place that names Aurora's folders or stores goes
+  through `branding::`: the settings, cache, logs and chat transcripts,
+  the crash folder, the snapshots folder (`snapshot/mod.rs` joins
+  `"Aurora Viewer"`), Blender Live's token and installs
+  (`ProjectDirs::from("org", "Aurora", "AuroraViewer")` in
+  `blender_live/`), and the keyring services in `credentials.rs`
+  (`"Aurora Viewer"`, `… MFA`, `… Proxy`), so saved logins are separate
+  too. The installation key that seals the disk cache (`aurora-assets`
+  `sealed.rs`) is per data folder, so the caches can't be mixed either.
+  Before the branding phase lands, I will search every `ProjectDirs`,
+  `dirs::`, `LOCALAPPDATA`/`APPDATA`/XDG and keyring use and list each one
+  in `docs/borailis-hooks.md`. A test then fails if any path resolver
+  still returns an Aurora folder with the `borailis` feature on. A
+  first-run check refuses to start if the BorAIlis folder resolves to the
+  same place as Aurora's. Separate folders also need a single-instance
+  lock and a window class of their own, so both viewers can run at once.
 - User-visible strings that say "Aurora Viewer" through `tr!` get BorAIlis
   overrides in a fork-owned Fluent file loaded after the catalogues, rather
   than edits to `aurora-i18n/locales/*.ftl` (fewer conflicts).
@@ -463,21 +528,20 @@ falls back to treating the viewer as stock.
 - `check.ps1` stays green at every commit. The `borailis` feature is in
   `default`, so it is always built and linted.
 
-## 10. Decisions I need from you
+## 10. Decisions (answered 2026-12-01)
 
-- **D1. Uploads and snapshots.** Your rule ("nothing on the bridge reads or
-  writes local files") means `upload`, `uploadMesh` and `saveSnapshot` are
-  refused. Ibasho's `ibasho look` and `shot` use snapshots. Should I (a)
-  keep them refused, or (b) add in-band variants later, where image bytes
-  come over LEAP and a snapshot returns PNG bytes in the reply, with no
-  paths? (b) needs a small change on the Ibasho side.
-- **D2. Do the money caps hold for the UI as well**, as in Ibasho, or only
-  for the bridge?
-- **D3. Spectator at launch**: on at every launch while the bridge is
-  enabled (as Ibasho does), or remembered?
-- **D4. Data folders and keyring**: separate from Aurora's (recommended) or
-  shared?
-- **D5. Ibasho daemon detection.** The daemon decides "Ibasho viewer or
-  stock" from `getAPIs`. If BorAIlis exposes the four `Ibasho*` pump names
-  exactly, no daemon change is needed. Should we reuse those names, or use
-  `Borailis*` aliases plus a one-line daemon change?
+- **D1. Uploads and snapshots:** allowed, sandboxed to the bridge's own
+  folder tree (§5.1).
+- **D2. Money:** no caps. The agent spends what the account holds. Buying L$
+  with real money and buying land stay behind their own off-by-default
+  switches, because they reach past the balance (§5, point 2).
+- **D3. Spectator:** a saved toggle, off by default, with a fixed escape
+  chord (§7).
+- **D4. Data folders and keyring:** fully separate from Aurora's (§8).
+- **D5. API names:** BorAIlis exposes Ibasho's pump names (`IbashoEvents`,
+  `IbashoIM`, `IbashoObjects`, `IbashoBuild`, `IbashoAgent`) and setting
+  names exactly, so Ibasho's daemon detects it as an Ibasho viewer with no
+  change.
+
+Still open, for later phases: whether buying land should also be
+allowed by default (it is off in this plan).
