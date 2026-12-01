@@ -30,7 +30,8 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The viewer's folder inside the chosen one.
-pub const ROOT_NAME: &str = "AuroraViewerCache";
+// BORAILIS: this build's folder in a chosen location (docs/borailis-hooks.md)
+pub const ROOT_NAME: &str = crate::branding::CACHE_ROOT_NAME;
 /// The cache used by the last run (in the settings folder).
 const MARKER: &str = "cache_location.txt";
 

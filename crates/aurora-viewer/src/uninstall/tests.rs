@@ -115,12 +115,14 @@ fn the_store_entries_are_the_ones_the_viewer_writes() {
     let [password, mfa] = crate::credentials::store_entries(AGNI, "Jane Resident");
     assert_eq!(Secret::Password(jane.clone()).entry(), password);
     assert_eq!(Secret::SecondFactor(jane).entry(), mfa);
-    assert_eq!(password.0, "Aurora Viewer");
-    assert_eq!(mfa.0, "Aurora Viewer MFA");
+    // BORAILIS: the build's own keyring names (docs/borailis-hooks.md)
+    use crate::branding::{CACHE_KEYRING, GITHUB_KEYRING, KEYRING};
+    assert_eq!(password.0, KEYRING[0]);
+    assert_eq!(mfa.0, KEYRING[1]);
     assert_eq!(password.1, format!("{AGNI}|jane resident"));
-    assert_eq!(Secret::CacheKey.entry(), ("Aurora Viewer cache", "disk cache key v1".to_owned()));
-    assert_eq!(Secret::CrashReports.entry(), ("Aurora Viewer GitHub", "crash-reports".to_owned()));
-    assert_eq!(Secret::Proxy.entry(), ("Aurora Viewer Proxy", "SOCKS5".to_owned()));
+    assert_eq!(Secret::CacheKey.entry(), (CACHE_KEYRING, "disk cache key v1".to_owned()));
+    assert_eq!(Secret::CrashReports.entry(), (GITHUB_KEYRING, "crash-reports".to_owned()));
+    assert_eq!(Secret::Proxy.entry(), (KEYRING[2], "SOCKS5".to_owned()));
 }
 
 #[test]

@@ -1307,6 +1307,12 @@ fn show_once(dir: &Path) -> anyhow::Result<()> {
         let _ = std::fs::write(dir.join("summary-error.txt"), error.to_string());
     }
     aurora_i18n::select(&record.language, None);
+    // BORAILIS: the report window sends to Aurora's tracker; this build
+    // keeps the report here, in public-report.md (docs/borailis-hooks.md)
+    if !crate::branding::CRASH_REPORT_WINDOW {
+        std::fs::write(dir.join("acknowledged"), [])?;
+        return Ok(());
+    }
     if let Err(error) = window::show(dir, record, summary) {
         let _ = std::fs::write(dir.join("dialog-error.txt"), format!("{error:#}"));
         return Err(error);

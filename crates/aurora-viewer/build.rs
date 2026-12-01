@@ -74,7 +74,14 @@ fn dictionaries() {
 /// release must not ship without its icon again.
 fn windows_resources() {
     let manifest = std::env::var("CARGO_MANIFEST_DIR").expect("Cargo supplies CARGO_MANIFEST_DIR");
-    let icon = Path::new(&manifest).join("../../assets/branding/aurora.ico");
+    // BORAILIS: this build's icon and name in the exe (docs/borailis-hooks.md)
+    let borailis = std::env::var_os("CARGO_FEATURE_BORAILIS").is_some();
+    let (icon_file, product) = if borailis {
+        ("../../assets/borailis/borailis.ico", "BorAIlis")
+    } else {
+        ("../../assets/branding/aurora.ico", "Aurora Viewer")
+    };
+    let icon = Path::new(&manifest).join(icon_file);
     println!("cargo:rerun-if-changed={}", icon.display());
 
     let display = std::env::var("DEP_AURORA_VERSION_DISPLAY").expect("aurora-version's build script supplies the version");
@@ -88,8 +95,8 @@ fn windows_resources() {
 
     let mut res = winresource::WindowsResource::new();
     res.set_icon(&icon.to_string_lossy())
-        .set("ProductName", "Aurora Viewer")
-        .set("FileDescription", "Aurora Viewer")
+        .set("ProductName", product)
+        .set("FileDescription", product)
         .set("OriginalFilename", "aurora-viewer.exe")
         .set("ProductVersion", &display)
         .set("FileVersion", &display)

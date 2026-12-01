@@ -37,3 +37,14 @@ same commit.
 | `crates/aurora-viewer/src/cli.rs` | `DESKTOP_ID` from `branding` | Linux desktop identity apart from Aurora's |
 | `crates/aurora-viewer/src/ui/about.rs` | the banner's name; `branding::MODIFIED_NOTICE` under the third-party line | GPLv3 §5(a), TRADEMARKS.md "Modified versions" |
 | `crates/aurora-viewer/src/updater.rs` | no update checks in a release build with the feature | Aurora's releases would replace BorAIlis |
+| `crates/aurora-net/src/currency.rs` | its test reads the channel from `login::CHANNEL` | Follows the switch above |
+| `crates/aurora-viewer/src/cache_key.rs`, `crash/github.rs` | keyring services from `branding::CACHE_KEYRING`, `GITHUB_KEYRING` | The cache key and GitHub authorization apart from Aurora's |
+| `crates/aurora-viewer/src/cache_location.rs` | `ROOT_NAME` from `branding::CACHE_ROOT_NAME` | A chosen cache location gets a folder of BorAIlis's own |
+| `crates/aurora-viewer/src/recorder.rs` | the videos folder is `branding::NAME` | Recordings apart from Aurora's |
+| `crates/aurora-viewer/src/system_notify.rs` | notification name, desktop entry and Windows AUMID from `branding` | Notifications under BorAIlis's name |
+| `crates/aurora-viewer/src/uninstall.rs` | the Linux menu entry from `branding::DESKTOP_ID` | `--uninstall` never removes Aurora's |
+| `crates/aurora-viewer/src/uninstall/tests.rs` | expects `branding`'s keyring names | Follows the switches above |
+| `crates/aurora-viewer/src/crash/mod.rs` | no report window when `branding::CRASH_REPORT_WINDOW` is false | That window sends to Aurora's tracker; BorAIlis keeps `public-report.md` locally |
+| `crates/aurora-viewer/src/app.rs` | "Report a bug" goes to `branding::NEW_ISSUE` (none in BorAIlis) | Never to Aurora's tracker |
+| `crates/aurora-viewer/src/app/scripts.rs` | the script editor's `viewer_name` is `branding::NAME` | The external editor sees BorAIlis |
+| `crates/aurora-viewer/build.rs` | Windows exe icon and product name from `CARGO_FEATURE_BORAILIS` | `assets/borailis/borailis.ico`, "BorAIlis" |

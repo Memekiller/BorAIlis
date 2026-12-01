@@ -578,8 +578,10 @@ pub fn folder_candidates(chosen_cache: &[PathBuf], blender: &[AddonRemoval]) -> 
         && let Some(base) = directories::BaseDirs::new()
     {
         let data = base.data_dir();
-        out.push((Kind::MenuEntry, data.join("applications").join("aurora-viewer.desktop")));
-        out.push((Kind::MenuEntry, data.join("icons/hicolor/scalable/apps/aurora-viewer.svg")));
+        // BORAILIS: this build's menu entry, never Aurora's (docs/borailis-hooks.md)
+        let id = crate::branding::DESKTOP_ID;
+        out.push((Kind::MenuEntry, data.join("applications").join(format!("{id}.desktop"))));
+        out.push((Kind::MenuEntry, data.join(format!("icons/hicolor/scalable/apps/{id}.svg"))));
     }
     if let Ok(exe) = std::env::current_exe() {
         out.push((Kind::Viewer, viewer_location(&exe)));

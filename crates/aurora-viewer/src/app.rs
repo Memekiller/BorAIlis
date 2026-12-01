@@ -19495,8 +19495,13 @@ impl App {
     /// template chooser in the browser, in place of the built-in form
     /// (disabled, see main.rs).
     fn open_issue_chooser(&self) {
+        // BORAILIS: this build's tracker, never Aurora's (docs/borailis-hooks.md)
+        let Some(url) = crate::branding::NEW_ISSUE else {
+            log::info!("bug report: this build has no issue tracker yet");
+            return;
+        };
         log::info!("bug report: opening the GitHub issue chooser");
-        self.egui_ctx.open_url(egui::OpenUrl::new_tab(crate::links::NEW_ISSUE));
+        self.egui_ctx.open_url(egui::OpenUrl::new_tab(url));
     }
 
     /// The bug button's right click (login screen, top bar): the version a

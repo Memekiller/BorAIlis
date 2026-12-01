@@ -338,10 +338,11 @@ mod freedesktop {
     const DEST: &str = "org.freedesktop.Notifications";
     const PATH: &str = "/org/freedesktop/Notifications";
     /// The application name the server groups the notices by.
-    const APP_NAME: &str = "Aurora Viewer";
+    // BORAILIS: this build's name and desktop entry (docs/borailis-hooks.md)
+    const APP_NAME: &str = crate::branding::NAME;
     /// The desktop entry's id (`aurora-viewer.desktop`), from which a server
     /// takes the name and icon it shows and its per-application rules.
-    const DESKTOP_ENTRY: &str = "aurora-viewer";
+    const DESKTOP_ENTRY: &str = crate::branding::DESKTOP_ID;
     /// Notices whose click is still awaited: the server's id, then ours. A
     /// server tells when one closes; the bound covers one that does not.
     const KEEP: usize = 32;
@@ -480,7 +481,8 @@ mod win {
     use windows::core::{HSTRING, IInspectable, PCWSTR, Ref};
 
     /// The application's identity for Windows' notifications.
-    const AUMID: &str = "Aurora.Viewer";
+    // BORAILIS: this build's notification identity (docs/borailis-hooks.md)
+    const AUMID: &str = crate::branding::AUMID;
     /// Notifications kept alive for their click handler.
     const KEEP: usize = 32;
 

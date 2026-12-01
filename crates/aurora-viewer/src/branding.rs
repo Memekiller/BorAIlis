@@ -43,6 +43,40 @@ pub const KEYRING: [&str; 3] = ["BorAIlis", "BorAIlis MFA", "BorAIlis Proxy"];
 #[cfg(not(feature = "borailis"))]
 pub const KEYRING: [&str; 3] = ["Aurora Viewer", "Aurora Viewer MFA", "Aurora Viewer Proxy"];
 
+/// The keyring entries of the disk cache's key and of the crash reports'
+/// GitHub authorization.
+#[cfg(feature = "borailis")]
+pub const CACHE_KEYRING: &str = "BorAIlis cache";
+#[cfg(not(feature = "borailis"))]
+pub const CACHE_KEYRING: &str = "Aurora Viewer cache";
+#[cfg(feature = "borailis")]
+pub const GITHUB_KEYRING: &str = "BorAIlis GitHub";
+#[cfg(not(feature = "borailis"))]
+pub const GITHUB_KEYRING: &str = "Aurora Viewer GitHub";
+
+/// The folder made inside a cache location the person chooses.
+#[cfg(feature = "borailis")]
+pub const CACHE_ROOT_NAME: &str = "BorAIlisCache";
+#[cfg(not(feature = "borailis"))]
+pub const CACHE_ROOT_NAME: &str = "AuroraViewerCache";
+
+/// Windows' notification identity.
+#[cfg(feature = "borailis")]
+pub const AUMID: &str = "BorAIlis.Viewer";
+#[cfg(not(feature = "borailis"))]
+pub const AUMID: &str = "Aurora.Viewer";
+
+/// Where "Report a bug" goes: BorAIlis has no tracker yet, and its bugs
+/// never go to Aurora's.
+#[cfg(feature = "borailis")]
+pub const NEW_ISSUE: Option<&str> = None;
+#[cfg(not(feature = "borailis"))]
+pub const NEW_ISSUE: Option<&str> = Some(crate::links::NEW_ISSUE);
+
+/// Whether a crash opens the report window, which sends to Aurora's
+/// tracker: BorAIlis keeps its crash reports on this computer.
+pub const CRASH_REPORT_WINDOW: bool = !cfg!(feature = "borailis");
+
 /// The application's folders (settings, cache, logs, plug-ins, Blender
 /// Live): BorAIlis's own, so it never shares a file with an Aurora
 /// installation. The agent bridge (borailis-bridge `settings::Paths`) uses
