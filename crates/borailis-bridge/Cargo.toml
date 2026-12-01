@@ -1,0 +1,25 @@
+[package]
+name = "borailis-bridge"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+# BorAIlis only (a downstream fork of Aurora Viewer): the agent bridge's
+# protocol, op parsing, safety rules and counters. Nothing here knows the
+# viewer; `aurora-viewer` uses it behind its `borailis` feature.
+
+[dependencies]
+aurora-llsd = { version = "0.1.0", path = "../aurora-llsd" }
+chrono = "0.4.45"
+chrono-tz = "0.10.4"
+crossbeam-channel = "0.5.17"
+directories = "6.0.0"
+log = "0.4.34"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.151"
+uuid = { version = "1.27.0", features = ["v4"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,139 @@
+//! The bridge's own settings and state, in BorAIlis's own folders, apart
+//! from Aurora's (decided: separate data folders). Only the person changes
+//! the settings (Preferences); the bridge can lower the message cap, and
+//! the viewer writes the state (the message count).
+
+use crate::counters::MessageCounter;
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+
+/// Linden Lab allows 5,000 a day for all of one owner's scripted agents;
+/// Ibasho's default leaves room.
+pub const DEFAULT_MESSAGE_CAP: u32 = 3000;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BridgeSettings {
+    /// "Allow an agent to drive this viewer": with it off, `--leap` starts
+    /// nothing.
+    pub enabled: bool,
+    /// The person's word that the account is flagged as a scripted agent,
+    /// needed on Linden Lab grids.
+    pub scripted_agent_confirmed: bool,
+    pub max_messages_per_day: u32,
+    /// Buying L$ with real money and buying land: off until the person
+    /// turns each on (they reach past the L$ balance).
+    pub allow_currency_buy: bool,
+    pub allow_land_buy: bool,
+    /// The real mouse and keyboard don't reach the viewer (a saved toggle).
+    pub spectator: bool,
+}
+
+impl Default for BridgeSettings {
+    fn default() -> Self {
+        BridgeSettings {
+            enabled: false,
+            scripted_agent_confirmed: false,
+            max_messages_per_day: DEFAULT_MESSAGE_CAP,
+            allow_currency_buy: false,
+            allow_land_buy: false,
+            spectator: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BridgeState {
+    pub messages: MessageCounter,
+}
+
+/// Where BorAIlis keeps the bridge's files: its own application folders,
+/// never Aurora's (`org/Aurora/AuroraViewer`).
+#[derive(Debug, Clone)]
+pub struct Paths {
+    pub settings: PathBuf,
+    pub state: PathBuf,
+    /// The agent's sandbox (docs/agent-bridge-plan.md §5.1).
+    pub agent: PathBuf,
+}
+
+impl Paths {
+    pub fn system() -> Option<Paths> {
+        let dirs = directories::ProjectDirs::from("org", "BorAIlis", "BorAIlis")?;
+        Some(Paths::under(dirs.config_dir(), dirs.data_local_dir()))
+    }
+
+    pub fn under(config: &Path, data: &Path) -> Paths {
+        Paths {
+            settings: config.join("agent-bridge.json"),
+            state: data.join("agent-bridge-state.json"),
+            agent: data.join("agent"),
+        }
+    }
+}
+
+/// A JSON file, or the default when it is missing or unreadable (logged).
+pub fn load<T: Default + for<'de> Deserialize<'de>>(path: &Path) -> T {
+    match std::fs::read(path) {
+        Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|e| {
+            log::warn!("agent bridge: {} unreadable ({e}); using defaults", path.display());
+            T::default()
+        }),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => T::default(),
+        Err(e) => {
+            log::warn!("agent bridge: {} unreadable ({e}); using defaults", path.display());
+            T::default()
+        }
+    }
+}
+
+/// Written whole: a temporary file beside it, then renamed over it.
+pub fn save<T: Serialize>(path: &Path, value: &T) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let bytes = serde_json::to_vec_pretty(value).map_err(std::io::Error::other)?;
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, bytes)?;
+    std::fs::rename(&tmp, path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults_are_off_and_missing_fields_take_them() {
+        let s = BridgeSettings::default();
+        assert!(!s.enabled && !s.allow_currency_buy && !s.allow_land_buy && !s.spectator);
+        let partial: BridgeSettings = serde_json::from_str(r#"{"enabled": true}"#).expect("json");
+        assert!(partial.enabled);
+        assert_eq!(partial.max_messages_per_day, DEFAULT_MESSAGE_CAP);
+    }
+
+    #[test]
+    fn save_then_load_round_trips_and_garbage_gives_defaults() {
+        let dir = std::env::temp_dir().join(format!("borailis-settings-{}", uuid::Uuid::new_v4()));
+        let p = Paths::under(&dir.join("c"), &dir.join("d"));
+        let s = BridgeSettings {
+            enabled: true,
+            ..Default::default()
+        };
+        save(&p.settings, &s).expect("saved");
+        assert_eq!(load::<BridgeSettings>(&p.settings), s);
+        std::fs::write(&p.settings, b"{not json").expect("write");
+        assert_eq!(load::<BridgeSettings>(&p.settings), BridgeSettings::default());
+        assert_eq!(load::<BridgeState>(&p.state), BridgeState::default());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_folders_are_borailis_own() {
+        if let Some(p) = Paths::system() {
+            let s = p.settings.to_string_lossy().to_lowercase();
+            assert!(s.contains("borailis"), "{s}");
+            assert!(!s.contains("auroraviewer"), "{s}");
+        }
+    }
+}

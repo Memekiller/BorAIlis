@@ -1,0 +1,158 @@
+use super::*;
+use aurora_llsd::llsd_map;
+
+const A: &str = "11111111-2222-3333-4444-555555555555";
+
+fn ok(pump: &str, op: &str, a: Llsd) -> Op {
+    parse(pump, op, &a).expect("known").expect("valid")
+}
+
+fn err(pump: &str, op: &str, a: Llsd) -> String {
+    parse(pump, op, &a).expect("known").expect_err("refused")
+}
+
+#[test]
+fn unknown_pairs_are_not_parsed() {
+    assert!(parse("LLWindow", "keyDown", &Llsd::new_map()).is_none());
+    assert!(parse("IbashoAgent", "pay", &Llsd::new_map()).is_none());
+}
+
+#[test]
+fn im_send_takes_exactly_one_target() {
+    let id = Uuid::parse_str(A).expect("uuid");
+    assert_eq!(
+        ok("IbashoIM", "send", llsd_map! { "message" => "hi", "to" => A }),
+        Op::ImSend {
+            message: "hi".into(),
+            to: ImTarget::Agent(id)
+        }
+    );
+    assert_eq!(
+        ok("IbashoIM", "send", llsd_map! { "message" => "hi", "group_id" => Llsd::Uuid(id) }),
+        Op::ImSend {
+            message: "hi".into(),
+            to: ImTarget::Group(id)
+        }
+    );
+    err("IbashoIM", "send", llsd_map! { "message" => "hi" });
+    err("IbashoIM", "send", llsd_map! { "message" => "hi", "to" => A, "session_id" => A });
+    err("IbashoIM", "send", llsd_map! { "message" => "  ", "to" => A });
+    err("IbashoIM", "send", llsd_map! { "message" => "hi", "to" => "not-an-id" });
+    err("IbashoIM", "send", llsd_map! { "message" => "hi", "to" => Uuid::nil().to_string() });
+    err("IbashoIM", "send", llsd_map! { "message" => "x".repeat(MAX_TEXT + 1), "to" => A });
+    err("IbashoIM", "send", llsd_map! { "message" => 5, "to" => A });
+}
+
+#[test]
+fn send_chat_reads_channel_and_type_like_the_chat_bar() {
+    assert_eq!(
+        ok("LLChatBar", "sendChat", llsd_map! { "message" => "hello" }),
+        Op::SendChat {
+            message: "hello".into(),
+            channel: 0,
+            kind: ChatKind::Normal
+        }
+    );
+    assert_eq!(
+        ok(
+            "LLChatBar",
+            "sendChat",
+            llsd_map! { "message" => "x", "channel" => -42, "type" => "shout" }
+        ),
+        Op::SendChat {
+            message: "x".into(),
+            channel: -42,
+            kind: ChatKind::Shout
+        }
+    );
+    assert!(matches!(
+        ok("LLChatBar", "sendChat", llsd_map! { "message" => "x", "channel" => 7.0 }),
+        Op::SendChat { channel: 7, .. }
+    ));
+    for bad in [Llsd::from("7"), Llsd::Real(7.5), Llsd::Real(1e12)] {
+        err("LLChatBar", "sendChat", llsd_map! { "message" => "x", "channel" => bad });
+    }
+    err("LLChatBar", "sendChat", llsd_map! { "message" => "x", "type" => "sing" });
+}
+
+#[test]
+fn move_bounds_and_defaults() {
+    let Op::Move(m) = ok("IbashoAgent", "move", Llsd::new_map()) else {
+        panic!("move")
+    };
+    assert_eq!((m.forward, m.secs, m.face, m.wait), (0.0, 1.0, None, false));
+    let Op::Move(m) = ok(
+        "IbashoAgent",
+        "move",
+        llsd_map! { "forward" => 1, "turn" => -90, "secs" => 9000, "face" => -90, "run" => true },
+    ) else {
+        panic!("move")
+    };
+    assert_eq!((m.forward, m.turn, m.secs, m.face, m.run), (1.0, -90.0, 600.0, Some(270.0), true));
+    err("IbashoAgent", "move", llsd_map! { "forward" => 2 });
+    err("IbashoAgent", "move", llsd_map! { "secs" => -1 });
+    err("IbashoAgent", "move", llsd_map! { "strafe" => Llsd::Real(f64::NAN) });
+    err("IbashoAgent", "move", llsd_map! { "fly" => "yes" });
+}
+
+#[test]
+fn objects_nearby_and_get() {
+    let Op::ObjectsNearby(n) = ok("IbashoObjects", "nearby", Llsd::new_map()) else {
+        panic!("nearby")
+    };
+    assert_eq!((n.dist, n.limit, n.fetch, n.attachments, n.query), (20.0, 40, true, false, None));
+    err("IbashoObjects", "nearby", llsd_map! { "limit" => 0 });
+    err("IbashoObjects", "nearby", llsd_map! { "dist" => 5000 });
+    let Op::ObjectsGet(g) = ok("IbashoObjects", "get", llsd_map! { "ids" => vec![Llsd::from(A)] }) else {
+        panic!("get")
+    };
+    assert_eq!(g.ids.len(), 1);
+    err("IbashoObjects", "get", llsd_map! { "ids" => Llsd::new_array() });
+    err("IbashoObjects", "get", llsd_map! { "ids" => vec![Llsd::from("nope")] });
+    let many: Vec<Llsd> = (0..=MAX_IDS).map(|_| Llsd::from(A)).collect();
+    err("IbashoObjects", "get", llsd_map! { "ids" => many });
+}
+
+#[test]
+fn teleport_takes_a_region_name_never_a_link() {
+    assert_eq!(
+        ok(
+            "LLAgent",
+            "requestTeleport",
+            llsd_map! { "regionname" => "Sandbox Plaza", "x" => 10, "y" => 20.5, "z" => 30 }
+        ),
+        Op::Teleport {
+            region: "Sandbox Plaza".into(),
+            pos: [10.0, 20.5, 30.0]
+        }
+    );
+    for bad in ["secondlife://Foo/1/2/3", "a/b", "a?b", "a\nb", "http:x"] {
+        err("LLAgent", "requestTeleport", llsd_map! { "regionname" => bad });
+    }
+    err("LLAgent", "requestTeleport", llsd_map! { "regionname" => "R", "x" => 300 });
+}
+
+#[test]
+fn sit_and_touch() {
+    let id = Uuid::parse_str(A).expect("uuid");
+    assert_eq!(
+        ok("LLAgent", "requestSit", llsd_map! { "obj_uuid" => A }),
+        Op::Sit(SitTarget::Object(id))
+    );
+    assert_eq!(
+        ok(
+            "LLAgent",
+            "requestSit",
+            llsd_map! { "position" => vec![Llsd::from(1), Llsd::Real(2.0), Llsd::from(3)] }
+        ),
+        Op::Sit(SitTarget::Position([1.0, 2.0, 3.0]))
+    );
+    err("LLAgent", "requestSit", Llsd::new_map());
+    err("LLAgent", "requestSit", llsd_map! { "position" => vec![Llsd::from(1)] });
+    assert_eq!(
+        ok("LLAgent", "requestTouch", llsd_map! { "obj_uuid" => A }),
+        Op::Touch { id, face: 0 }
+    );
+    err("LLAgent", "requestTouch", llsd_map! { "obj_uuid" => A, "face" => 1.5 });
+    err("LLAgent", "requestTouch", Llsd::new_map());
+}

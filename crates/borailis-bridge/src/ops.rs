@@ -1,0 +1,346 @@
+//! The served ops' arguments, parsed and bounded before anything reaches
+//! the viewer. Argument names and defaults follow Ibasho's API
+//! (viewer/README.md) and Linden Lab's listeners (LLAgentListener,
+//! LLFloaterIMNearbyChatListener, LLViewerControlListener); the bounds are
+//! BorAIlis's own: a request outside them is refused with `{error}`, never
+//! clamped silently into something else, except where a documented maximum
+//! exists (Ibasho's `move` stops at 600 s).
+
+use aurora_llsd::Llsd;
+use uuid::Uuid;
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ImTarget {
+    Agent(Uuid),
+    Group(Uuid),
+    Session(Uuid),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChatKind {
+    Whisper,
+    Normal,
+    Shout,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum SitTarget {
+    Object(Uuid),
+    /// Sit on the nearest object at this region position.
+    Position([f32; 3]),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct MoveArgs {
+    pub forward: f32,
+    pub strafe: f32,
+    pub up: f32,
+    /// Degrees a second, + clockwise.
+    pub turn: f32,
+    pub secs: f32,
+    pub run: bool,
+    pub fly: bool,
+    /// Compass bearing to face first: 0 north, 90 east.
+    pub face: Option<f32>,
+    pub wait: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct NearbyArgs {
+    pub dist: f32,
+    pub limit: usize,
+    pub fetch: bool,
+    pub timeout: f32,
+    pub attachments: bool,
+    pub query: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct GetArgs {
+    pub ids: Vec<Uuid>,
+    pub fetch: bool,
+    pub children: bool,
+    pub full: bool,
+    pub timeout: f32,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Op {
+    ImSend { message: String, to: ImTarget },
+    People { dist: f32 },
+    Move(MoveArgs),
+    Stop,
+    Messages,
+    ObjectsNearby(NearbyArgs),
+    ObjectsGet(GetArgs),
+    GetId,
+    GetPosition,
+    Teleport { region: String, pos: [f32; 3] },
+    Sit(SitTarget),
+    Stand,
+    Touch { id: Uuid, face: i32 },
+    SendChat { message: String, channel: i32, kind: ChatKind },
+    SettingGet { key: String },
+    SettingSet { key: String, value: Llsd },
+    NotificationsForward,
+    PostStartupState,
+    GetStateTable,
+    Quit { force: bool },
+}
+
+/// Longest text an op takes: an IM or chat line is split by the viewer at
+/// 1023 bytes (aurora-net message_split.rs); past a few parts it is a flood.
+pub const MAX_TEXT: usize = 4096;
+pub const MAX_IDS: usize = 500;
+
+pub type ArgResult<T> = Result<T, String>;
+
+/// The typed op for a served `(pump, op)`. `None` for a pair this module
+/// does not know (the caller checked the registry first).
+pub fn parse(pump: &str, op: &str, a: &Llsd) -> Option<ArgResult<Op>> {
+    Some(match (pump, op) {
+        ("IbashoIM", "send") => im_send(a),
+        ("IbashoAgent", "people") => num_or(a, "dist", 64.0, 0.0, 4096.0).map(|dist| Op::People { dist }),
+        ("IbashoAgent", "move") => move_args(a).map(Op::Move),
+        ("IbashoAgent", "stop") => Ok(Op::Stop),
+        ("IbashoAgent", "messages") => Ok(Op::Messages),
+        ("IbashoObjects", "nearby") => nearby(a).map(Op::ObjectsNearby),
+        ("IbashoObjects", "get") => get(a).map(Op::ObjectsGet),
+        ("LLAgent", "getID") => Ok(Op::GetId),
+        ("LLAgent", "getPosition") => Ok(Op::GetPosition),
+        ("LLAgent", "requestTeleport") => teleport(a),
+        ("LLAgent", "requestSit") => sit(a),
+        ("LLAgent", "requestStand") => Ok(Op::Stand),
+        ("LLAgent", "requestTouch") => touch(a),
+        ("LLChatBar", "sendChat") => send_chat(a),
+        ("LLViewerControl", "get") => setting_key(a).map(|key| Op::SettingGet { key }),
+        ("LLViewerControl", "set") => setting_key(a).map(|key| Op::SettingSet {
+            key,
+            value: a.get("value").clone(),
+        }),
+        ("LLNotifications", "forward") => Ok(Op::NotificationsForward),
+        ("LLStartUp", "postStartupState") => Ok(Op::PostStartupState),
+        ("LLStartUp", "getStateTable") => Ok(Op::GetStateTable),
+        ("LLAppViewer", "requestQuit") => Ok(Op::Quit { force: false }),
+        ("LLAppViewer", "forceQuit") => Ok(Op::Quit { force: true }),
+        _ => return None,
+    })
+}
+
+fn im_send(a: &Llsd) -> ArgResult<Op> {
+    let message = text(a, "message", MAX_TEXT)?;
+    let targets = [
+        ("to", ImTarget::Agent as fn(Uuid) -> ImTarget),
+        ("group_id", ImTarget::Group),
+        ("session_id", ImTarget::Session),
+    ];
+    let mut found = None;
+    for (key, make) in targets {
+        if a.has(key) {
+            if found.is_some() {
+                return Err("give one of to, group_id or session_id".into());
+            }
+            found = Some(make(uuid(a, key)?));
+        }
+    }
+    let to = found.ok_or("to, group_id or session_id is needed")?;
+    Ok(Op::ImSend { message, to })
+}
+
+fn move_args(a: &Llsd) -> ArgResult<MoveArgs> {
+    let face = match a.get("face") {
+        Llsd::Undef => None,
+        _ => Some(num(a, "face")?.rem_euclid(360.0)),
+    };
+    Ok(MoveArgs {
+        forward: num_or(a, "forward", 0.0, -1.0, 1.0)?,
+        strafe: num_or(a, "strafe", 0.0, -1.0, 1.0)?,
+        up: num_or(a, "up", 0.0, -1.0, 1.0)?,
+        turn: num_or(a, "turn", 0.0, -720.0, 720.0)?,
+        // Ibasho: "up to 600"
+        secs: num_or(a, "secs", 1.0, 0.0, f32::INFINITY)?.min(600.0),
+        run: flag(a, "run", false)?,
+        fly: flag(a, "fly", false)?,
+        face,
+        wait: flag(a, "wait", false)?,
+    })
+}
+
+fn nearby(a: &Llsd) -> ArgResult<NearbyArgs> {
+    let query = match a.get("query") {
+        Llsd::Undef => None,
+        _ => Some(text(a, "query", 100)?),
+    };
+    Ok(NearbyArgs {
+        dist: num_or(a, "dist", 20.0, 0.0, 1024.0)?,
+        limit: num_or(a, "limit", 40.0, 1.0, MAX_IDS as f32)? as usize,
+        fetch: flag(a, "fetch", true)?,
+        timeout: num_or(a, "timeout", 4.0, 0.0, 60.0)?,
+        attachments: flag(a, "attachments", false)?,
+        query,
+    })
+}
+
+fn get(a: &Llsd) -> ArgResult<GetArgs> {
+    let ids = uuids(a, "ids")?;
+    Ok(GetArgs {
+        ids,
+        fetch: flag(a, "fetch", true)?,
+        children: flag(a, "children", false)?,
+        full: flag(a, "full", false)?,
+        timeout: num_or(a, "timeout", 4.0, 0.0, 60.0)?,
+    })
+}
+
+fn teleport(a: &Llsd) -> ArgResult<Op> {
+    let region = text(a, "regionname", 64)?;
+    // a region's name, never a path or a link (Ibasho policy REGION_NAME)
+    if region.chars().any(|c| c.is_control() || "/\\:?#%&<>\"".contains(c)) {
+        return Err("regionname must be a region's name".into());
+    }
+    let pos = [
+        num_or(a, "x", 128.0, 0.0, 256.0)?,
+        num_or(a, "y", 128.0, 0.0, 256.0)?,
+        num_or(a, "z", 0.0, 0.0, 4096.0)?,
+    ];
+    Ok(Op::Teleport { region, pos })
+}
+
+fn sit(a: &Llsd) -> ArgResult<Op> {
+    if a.has("obj_uuid") {
+        return Ok(Op::Sit(SitTarget::Object(uuid(a, "obj_uuid")?)));
+    }
+    if a.has("position") {
+        return Ok(Op::Sit(SitTarget::Position(vec3(a, "position")?)));
+    }
+    Err("obj_uuid or position is needed".into())
+}
+
+fn touch(a: &Llsd) -> ArgResult<Op> {
+    let id = uuid(a, "obj_uuid")?;
+    let face = num_or(a, "face", 0.0, -1.0, 255.0)?;
+    if face.fract() != 0.0 {
+        return Err("face must be a whole number".into());
+    }
+    Ok(Op::Touch { id, face: face as i32 })
+}
+
+fn send_chat(a: &Llsd) -> ArgResult<Op> {
+    let message = text(a, "message", MAX_TEXT)?;
+    // a whole 32-bit number, never text or a fraction (Ibasho policy
+    // chat_channel: the viewer would read those its own way)
+    let channel = match a.get("channel") {
+        Llsd::Undef => 0,
+        Llsd::Integer(i) => *i,
+        Llsd::Real(r) if r.fract() == 0.0 && *r >= i32::MIN as f64 && *r <= i32::MAX as f64 => *r as i32,
+        _ => return Err("channel must be a whole number".into()),
+    };
+    let kind = match a.get("type") {
+        Llsd::Undef => ChatKind::Normal,
+        Llsd::String(s) => match s.as_str() {
+            "normal" | "say" | "" => ChatKind::Normal,
+            "whisper" => ChatKind::Whisper,
+            "shout" => ChatKind::Shout,
+            _ => return Err("type must be normal, whisper or shout".into()),
+        },
+        _ => return Err("type must be normal, whisper or shout".into()),
+    };
+    Ok(Op::SendChat { message, channel, kind })
+}
+
+fn setting_key(a: &Llsd) -> ArgResult<String> {
+    text(a, "key", 128)
+}
+
+// ---- argument readers ----
+
+fn text(a: &Llsd, key: &str, max: usize) -> ArgResult<String> {
+    match a.get(key) {
+        Llsd::String(s) if s.trim().is_empty() => Err(format!("{key} is empty")),
+        Llsd::String(s) if s.len() > max => Err(format!("{key} is over {max} bytes")),
+        Llsd::String(s) => Ok(s.clone()),
+        Llsd::Undef => Err(format!("{key} is needed")),
+        _ => Err(format!("{key} must be text")),
+    }
+}
+
+fn uuid(a: &Llsd, key: &str) -> ArgResult<Uuid> {
+    match a.get(key) {
+        Llsd::Uuid(u) if !u.is_nil() => Ok(*u),
+        Llsd::String(s) => match Uuid::parse_str(s.trim()) {
+            Ok(u) if !u.is_nil() => Ok(u),
+            _ => Err(format!("{key} must be an id")),
+        },
+        Llsd::Undef => Err(format!("{key} is needed")),
+        _ => Err(format!("{key} must be an id")),
+    }
+}
+
+fn uuids(a: &Llsd, key: &str) -> ArgResult<Vec<Uuid>> {
+    let list = match a.get(key) {
+        Llsd::Array(v) => v,
+        Llsd::Undef => return Err(format!("{key} is needed")),
+        _ => return Err(format!("{key} must be a list of ids")),
+    };
+    if list.is_empty() || list.len() > MAX_IDS {
+        return Err(format!("{key} must hold 1 to {MAX_IDS} ids"));
+    }
+    list.iter()
+        .map(|v| {
+            let mut m = Llsd::new_map();
+            m.insert("id", v.clone());
+            uuid(&m, "id").map_err(|_| format!("{key} must be a list of ids"))
+        })
+        .collect()
+}
+
+fn num(a: &Llsd, key: &str) -> ArgResult<f32> {
+    let v = match a.get(key) {
+        Llsd::Integer(i) => *i as f64,
+        Llsd::Real(r) => *r,
+        Llsd::Undef => return Err(format!("{key} is needed")),
+        _ => return Err(format!("{key} must be a number")),
+    };
+    if !v.is_finite() {
+        return Err(format!("{key} must be a number"));
+    }
+    Ok(v as f32)
+}
+
+fn num_or(a: &Llsd, key: &str, default: f32, min: f32, max: f32) -> ArgResult<f32> {
+    if a.get(key).is_undef() {
+        return Ok(default);
+    }
+    let v = num(a, key)?;
+    if v < min || v > max {
+        return Err(format!("{key} must be between {min} and {max}"));
+    }
+    Ok(v)
+}
+
+fn flag(a: &Llsd, key: &str, default: bool) -> ArgResult<bool> {
+    match a.get(key) {
+        Llsd::Undef => Ok(default),
+        Llsd::Boolean(b) => Ok(*b),
+        Llsd::Integer(0) => Ok(false),
+        Llsd::Integer(1) => Ok(true),
+        _ => Err(format!("{key} must be true or false")),
+    }
+}
+
+fn vec3(a: &Llsd, key: &str) -> ArgResult<[f32; 3]> {
+    let v = a.get(key).as_array();
+    if v.len() != 3 {
+        return Err(format!("{key} must be [x, y, z]"));
+    }
+    let mut out = [0.0; 3];
+    for (i, c) in v.iter().enumerate() {
+        let mut m = Llsd::new_map();
+        m.insert("c", c.clone());
+        out[i] = num(&m, "c").map_err(|_| format!("{key} must be [x, y, z]"))?;
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests;
