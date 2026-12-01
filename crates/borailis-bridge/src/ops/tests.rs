@@ -156,3 +156,28 @@ fn sit_and_touch() {
     err("LLAgent", "requestTouch", llsd_map! { "obj_uuid" => A, "face" => 1.5 });
     err("LLAgent", "requestTouch", Llsd::new_map());
 }
+
+#[test]
+fn names_and_autopilot() {
+    assert!(matches!(
+        ok("IbashoAgent", "names", llsd_map! { "ids" => vec![Llsd::from(A)] }),
+        Op::Names { .. }
+    ));
+    err("IbashoAgent", "names", Llsd::new_map());
+    let target = vec![Llsd::Real(256_100.5), Llsd::Integer(256_200), Llsd::Real(25.0)];
+    assert_eq!(
+        ok(
+            "LLAgent",
+            "startAutoPilot",
+            llsd_map! { "target_global" => target, "stop_distance" => 1 }
+        ),
+        Op::AutoPilot {
+            target: [256_100.5, 256_200.0, 25.0],
+            stop_distance: 1.0,
+            allow_flying: true
+        }
+    );
+    err("LLAgent", "startAutoPilot", llsd_map! { "target_global" => vec![Llsd::Real(1.0)] });
+    let nan = vec![Llsd::Real(1.0), Llsd::Real(f64::NAN), Llsd::Real(1.0)];
+    err("LLAgent", "startAutoPilot", llsd_map! { "target_global" => nan });
+}

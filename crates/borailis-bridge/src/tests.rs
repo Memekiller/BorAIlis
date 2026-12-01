@@ -155,3 +155,18 @@ fn a_closed_client_closes_the_bridge() {
     }
     panic!("not closed");
 }
+
+#[test]
+fn unserved_ops_are_answered_without_a_refused_event() {
+    let (mut b, mut c) = pair(BridgeSettings::default());
+    let l = c.command("listen", llsd_map! { "source" => "IbashoEvents", "listener" => "l" });
+    let id = c.post("IbashoAgent", llsd_map! { "op" => "parcel" });
+    let bad = c.post("LLWindow", llsd_map! { "op" => "keyDown" });
+    settle(&mut b, IN_WORLD);
+    assert!(c.answer(l).is_some());
+    assert_eq!(c.answer(id).expect("answer").get("error"), &Llsd::from(registry::NOT_IMPLEMENTED));
+    assert!(c.answer(bad).expect("answer").get("refused").as_bool());
+    // the only refused event is LLWindow's
+    let ev = c.event("IbashoEvents").expect("event");
+    assert_eq!(ev.get("what"), &Llsd::from("LLWindow keyDown"));
+}

@@ -66,8 +66,13 @@ pub struct GetArgs {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Op {
-    ImSend { message: String, to: ImTarget },
-    People { dist: f32 },
+    ImSend {
+        message: String,
+        to: ImTarget,
+    },
+    People {
+        dist: f32,
+    },
     Move(MoveArgs),
     Stop,
     Messages,
@@ -75,17 +80,47 @@ pub enum Op {
     ObjectsGet(GetArgs),
     GetId,
     GetPosition,
-    Teleport { region: String, pos: [f32; 3] },
+    Teleport {
+        region: String,
+        pos: [f32; 3],
+    },
     Sit(SitTarget),
     Stand,
-    Touch { id: Uuid, face: i32 },
-    SendChat { message: String, channel: i32, kind: ChatKind },
-    SettingGet { key: String },
-    SettingSet { key: String, value: Llsd },
+    Touch {
+        id: Uuid,
+        face: i32,
+    },
+    SendChat {
+        message: String,
+        channel: i32,
+        kind: ChatKind,
+    },
+    SettingGet {
+        key: String,
+    },
+    SettingSet {
+        key: String,
+        value: Llsd,
+    },
     NotificationsForward,
     PostStartupState,
     GetStateTable,
-    Quit { force: bool },
+    Quit {
+        force: bool,
+    },
+    Names {
+        ids: Vec<Uuid>,
+    },
+    Friends,
+    Sessions,
+    GetGroups,
+    /// Global metres; stop this far short; may fly there.
+    AutoPilot {
+        target: [f64; 3],
+        stop_distance: f32,
+        allow_flying: bool,
+    },
+    StopAutoPilot,
 }
 
 /// Longest text an op takes: an IM or chat line is split by the viewer at
@@ -123,6 +158,12 @@ pub fn parse(pump: &str, op: &str, a: &Llsd) -> Option<ArgResult<Op>> {
         ("LLStartUp", "getStateTable") => Ok(Op::GetStateTable),
         ("LLAppViewer", "requestQuit") => Ok(Op::Quit { force: false }),
         ("LLAppViewer", "forceQuit") => Ok(Op::Quit { force: true }),
+        ("IbashoAgent", "names") => uuids(a, "ids").map(|ids| Op::Names { ids }),
+        ("IbashoAgent", "friends") => Ok(Op::Friends),
+        ("IbashoIM", "sessions") => Ok(Op::Sessions),
+        ("LLAgent", "getGroups") => Ok(Op::GetGroups),
+        ("LLAgent", "startAutoPilot") => autopilot(a),
+        ("LLAgent", "stopAutoPilot") => Ok(Op::StopAutoPilot),
         _ => return None,
     })
 }
@@ -204,6 +245,30 @@ fn teleport(a: &Llsd) -> ArgResult<Op> {
         num_or(a, "z", 0.0, 0.0, 4096.0)?,
     ];
     Ok(Op::Teleport { region, pos })
+}
+
+fn autopilot(a: &Llsd) -> ArgResult<Op> {
+    let bad = || "target_global must be [x, y, z] in global metres".to_owned();
+    let v = a.get("target_global").as_array();
+    if v.len() != 3 {
+        return Err(bad());
+    }
+    let mut target = [0.0f64; 3];
+    for (i, c) in v.iter().enumerate() {
+        target[i] = match c {
+            Llsd::Real(r) if r.is_finite() => *r,
+            Llsd::Integer(n) => *n as f64,
+            _ => return Err(bad()),
+        };
+    }
+    if !(-100.0..=10_000.0).contains(&target[2]) {
+        return Err("target_global's height is out of range".into());
+    }
+    Ok(Op::AutoPilot {
+        target,
+        stop_distance: num_or(a, "stop_distance", 0.0, 0.0, 256.0)?,
+        allow_flying: flag(a, "allow_flying", true)?,
+    })
 }
 
 fn sit(a: &Llsd) -> ArgResult<Op> {

@@ -28,17 +28,31 @@ use std::time::Instant;
 static LEAP: OnceLock<String> = OnceLock::new();
 
 /// The command-line hook: takes `--leap CMD` / `--leap=CMD` and its value,
-/// so Aurora's parser doesn't read the command as a SLURL. True when it
-/// took the argument.
+/// so Aurora's parser doesn't read the command as a SLURL. Also takes the
+/// Second Life viewer's switches Ibasho's launcher passes (`--autologin`,
+/// `--multiple`, `--set NAME VALUE`), which Aurora doesn't have: left to
+/// Aurora's parser, `--set`'s name would be read as a SLURL and end the
+/// parse. True when it took the argument.
 pub(crate) fn cli_arg(a: &str, rest: &mut dyn Iterator<Item = String>) -> bool {
-    match leap_arg(a, rest) {
-        Some(value) => {
-            if let Some(v) = value {
-                let _ = LEAP.set(v);
-            }
+    if let Some(value) = leap_arg(a, rest) {
+        if let Some(v) = value {
+            let _ = LEAP.set(v);
+        }
+        return true;
+    }
+    ignored_arg(a, rest)
+}
+
+/// Linden Lab's switches with no meaning here, taken with their values.
+fn ignored_arg(a: &str, rest: &mut dyn Iterator<Item = String>) -> bool {
+    match a {
+        "--autologin" | "--multiple" => true,
+        "--set" => {
+            let (name, value) = (rest.next(), rest.next());
+            log::info!("agent bridge: --set {name:?} {value:?} ignored (no such setting in BorAIlis)");
             true
         }
-        None => false,
+        _ => false,
     }
 }
 
@@ -232,7 +246,17 @@ fn wrap_angle(a: f32) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use super::leap_arg;
+    use super::{ignored_arg, leap_arg};
+
+    #[test]
+    fn ibashos_launch_switches_are_taken_with_their_values() {
+        let mut rest = ["IbashoNoActivate".to_owned(), "1".to_owned(), "--title".to_owned()].into_iter();
+        assert!(ignored_arg("--set", &mut rest));
+        assert_eq!(rest.next().as_deref(), Some("--title"));
+        let mut none = std::iter::empty();
+        assert!(ignored_arg("--autologin", &mut none) && ignored_arg("--multiple", &mut none));
+        assert!(!ignored_arg("--grid", &mut none));
+    }
 
     #[test]
     fn the_leap_argument_and_its_value_are_taken() {

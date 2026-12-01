@@ -1,7 +1,10 @@
 # BorAIlis agent bridge: Phase 1 plan
 
-Status: the MVP (§6) is built and checked in demo mode with the probe client
-(docs/borailis-testing.md); not yet tried with Ibasho's daemon or on a grid.
+Status: the MVP (§6) is built and checked in demo mode, with the probe
+client and with Ibasho's own daemon and commands, unchanged
+(docs/borailis-testing.md). Also served since: `names`, `friends`,
+`IbashoIM sessions`, `LLAgent getGroups`, `startAutoPilot`, `stopAutoPilot`.
+Not yet tried on a grid.
 Branch `feat/agent-bridge`, based on Aurora `origin/main` at `8b0ba80e5`.
 
 BorAIlis is a permanent downstream fork of Aurora Viewer. It adds an opt-in

@@ -216,6 +216,59 @@ impl App {
                 m.insert("states", Llsd::Array(STATES.iter().map(|s| Llsd::from(*s)).collect()));
                 m
             }
+            Op::Names { ids } => self.borailis_names(&ids),
+            Op::Friends => self.borailis_friends(),
+            Op::Sessions => self.borailis_sessions(),
+            Op::GetGroups => {
+                let groups: Vec<Llsd> = self
+                    .world
+                    .groups
+                    .groups
+                    .iter()
+                    .map(|g| {
+                        let mut m = Llsd::new_map();
+                        m.insert("id", g.id);
+                        m.insert("name", g.name.clone());
+                        m.insert("insignia", g.insignia);
+                        m.insert("notices", g.accept_notices);
+                        m.insert("display", g.list_in_profile);
+                        m.insert("contribution", g.contribution);
+                        m
+                    })
+                    .collect();
+                let mut m = Llsd::new_map();
+                m.insert("groups", Llsd::Array(groups));
+                m
+            }
+            Op::AutoPilot {
+                target,
+                stop_distance: _,
+                allow_flying: _,
+            } => {
+                // the main region's origin: our global position less our
+                // region-local one
+                let Some(g) = self.world.agent_global() else {
+                    return self.borailis_answer(&ticket, error("not in a region"));
+                };
+                let p = self.world.agent.position;
+                let local = Vec3::new(
+                    (target[0] - (g.x - p.x as f64)) as f32,
+                    (target[1] - (g.y - p.y as f64)) as f32,
+                    target[2] as f32,
+                );
+                // walkToClickedLocation's walk: not while flying or sitting
+                // (stop_distance and allow_flying are not followed yet)
+                if self.world.agent.flying || self.world.agent.is_sitting() {
+                    error("the avatar is flying or sitting; the autopilot walks")
+                } else {
+                    self.walk_to(local, false);
+                    Llsd::new_map()
+                }
+            }
+            Op::StopAutoPilot => {
+                self.stop_autopilot(true);
+                Llsd::new_map()
+            }
             Op::Quit { force } => {
                 self.borailis_answer(&ticket, Llsd::new_map());
                 if force {
@@ -288,10 +341,22 @@ impl App {
             }
             ImTarget::Session(session) => {
                 if !self.world.is_group_session(&session) {
-                    return error("no such group or conference session open");
+                    // a 1:1 conversation's id (`sessions`): its resident
+                    let other = self
+                        .world
+                        .social
+                        .ims
+                        .iter()
+                        .map(|s| s.other)
+                        .find(|o| Uuid::from_u128(o.as_u128() ^ me.as_u128()) == session);
+                    return match other {
+                        Some(o) => self.borailis_im(message, ImTarget::Agent(o)),
+                        None => error("no such conversation open"),
+                    };
                 }
                 self.world.send_session_im(session, &message);
-                (session, session, SessionType::Conference)
+                let group = self.world.groups.sessions.get(&session).is_some_and(|s| s.group);
+                (session, session, if group { SessionType::Group } else { SessionType::Conference })
             }
         };
         if let Some(b) = self.agent_bridge.bridge.as_mut() {
@@ -302,7 +367,7 @@ impl App {
             incoming: false,
             session_id: session,
             session_type: kind,
-            session_name: String::new(),
+            session_name: self.world.session_title(&other),
             other_id: other,
             from: String::new(),
             message,
@@ -343,6 +408,91 @@ impl App {
         people.sort_by(|a, b| a.0.total_cmp(&b.0));
         let mut m = Llsd::new_map();
         m.insert("people", Llsd::Array(people.into_iter().map(|(_, p)| p).collect()));
+        m
+    }
+
+    /// A person as Ibasho names them: display name and username.
+    fn borailis_name(&self, id: &Uuid) -> Option<Llsd> {
+        let display = self.world.person_name(id);
+        let legacy = self.world.legacy_name(id);
+        if display.is_none() && legacy.is_none() {
+            return None;
+        }
+        let mut m = Llsd::new_map();
+        m.insert("display_name", display.clone().or_else(|| legacy.clone()).unwrap_or_default());
+        m.insert("username", username(legacy.as_deref().unwrap_or("")));
+        Some(m)
+    }
+
+    /// `names`: the names known now; unknown ones are asked for, and come
+    /// in a later call (they are left out of this answer).
+    fn borailis_names(&mut self, ids: &[Uuid]) -> Llsd {
+        let mut names = Llsd::new_map();
+        let mut unknown = Vec::new();
+        for id in ids {
+            match self.borailis_name(id) {
+                Some(n) => names.insert(id.to_string(), n),
+                None => unknown.push(*id),
+            }
+        }
+        if !unknown.is_empty() {
+            self.send(NetCommand::RequestNames(unknown.clone()));
+            self.send(NetCommand::RequestDisplayNames(unknown));
+        }
+        let mut m = Llsd::new_map();
+        m.insert("names", names);
+        m
+    }
+
+    fn borailis_friends(&self) -> Llsd {
+        let list: Vec<Llsd> = self
+            .world
+            .social
+            .friends
+            .iter()
+            .map(|f| {
+                let mut m = self.borailis_name(&f.id).unwrap_or_else(Llsd::new_map);
+                m.insert("id", f.id);
+                m.insert("online", f.online);
+                m.insert("rights_to", f.rights_given);
+                m.insert("rights_from", f.rights_has);
+                m
+            })
+            .collect();
+        let mut m = Llsd::new_map();
+        m.insert("friends", Llsd::Array(list));
+        m
+    }
+
+    /// `IbashoIM sessions`: the open conversations.
+    fn borailis_sessions(&self) -> Llsd {
+        let me = self.world.agent_id;
+        let list: Vec<Llsd> = self
+            .world
+            .social
+            .ims
+            .iter()
+            .map(|s| {
+                let mut m = Llsd::new_map();
+                let multi = self.world.groups.sessions.get(&s.other);
+                let (session, kind, other, ready) = match multi {
+                    Some(info) => (s.other, if info.group { "group" } else { "conference" }, Uuid::nil(), info.active),
+                    // a 1:1 conversation is kept by the other resident's id
+                    None => (Uuid::from_u128(s.other.as_u128() ^ me.as_u128()), "p2p", s.other, true),
+                };
+                m.insert("session_id", session);
+                m.insert("name", self.world.session_title(&s.other));
+                m.insert("type", kind);
+                m.insert("other_id", other);
+                m.insert("unread", s.unread as i32);
+                m.insert("offline", false);
+                m.insert("ready", ready);
+                m.insert("messages", s.lines.len() as i32);
+                m
+            })
+            .collect();
+        let mut m = Llsd::new_map();
+        m.insert("sessions", Llsd::Array(list));
         m
     }
 

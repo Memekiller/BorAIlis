@@ -150,7 +150,13 @@ impl Bridge {
             return None;
         }
         if let Err(r) = policy::check_request(&req.pump, &req.op, gate) {
-            self.refuse(&req.ticket, r);
+            // an op BorAIlis lists but doesn't serve yet is answered, not
+            // posted as `refused`: Ibasho's watch wakes the agent for those
+            if r.reason == registry::NOT_IMPLEMENTED {
+                self.answer(&req.ticket, r.reply());
+            } else {
+                self.refuse(&req.ticket, r);
+            }
             return None;
         }
         let op = match ops::parse(&req.pump, &req.op, &req.args) {
