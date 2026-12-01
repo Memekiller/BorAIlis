@@ -1,7 +1,8 @@
 # BorAIlis agent bridge: Phase 1 plan
 
-Status: scoping only, no code yet. Branch `feat/agent-bridge`, based on Aurora
-`origin/main` at `8b0ba80e5`.
+Status: the MVP (§6) is built and checked in demo mode with the probe client
+(docs/borailis-testing.md); not yet tried with Ibasho's daemon or on a grid.
+Branch `feat/agent-bridge`, based on Aurora `origin/main` at `8b0ba80e5`.
 
 BorAIlis is a permanent downstream fork of Aurora Viewer. It adds an opt-in
 **agent bridge** that lets a local program drive the avatar using Ibasho's
@@ -21,7 +22,7 @@ code from scratch.
 | Question | Recommendation |
 |---|---|
 | Transport | **Real LEAP**: the viewer spawns `--leap CMD` as a child process and exchanges length-prefixed LLSD frames over stdio, as Linden Lab's `LLLeap` does. Ibasho's `stub.py` runs unchanged as the child, and it already relays to the daemon over its token-checked TCP link. BorAIlis opens no listening socket. |
-| Where it lives | A new crate, `crates/borailis-bridge`, holds the protocol, op parsing, policy, counters and the spectator/idle state. A thin adapter module, `crates/aurora-viewer/src/borailis/`, turns parsed ops into `App` calls and world events into bridge events. Both sit behind the `borailis` cargo feature. |
+| Where it lives | A new crate, `crates/borailis-bridge`, holds the protocol, op parsing, policy, counters and the spectator/idle state. A thin adapter module, `crates/aurora-viewer/src/app/borailis/` (a child of `app`, so it can use `App`'s own methods), turns parsed ops into `App` calls and world events into bridge events. Both sit behind the `borailis` cargo feature. |
 | Main loop | The LEAP I/O runs on two plain threads (stdin reader, stdout writer) connected by bounded crossbeam channels. Once per frame `App` drains a bounded number of requests next to `pump_network_events` and pushes events without blocking. Nothing in the frame waits on the child. |
 | Hooks into Aurora | About 8 small hooks, each behind `#[cfg(feature = "borailis")]` and marked `// BORAILIS:`, all listed in `docs/borailis-hooks.md` (§4.3). |
 | Safety | Enforced inside the viewer. No L$ caps (decided, §10): the agent spends what the account has. The hard rules are about the machine: no files outside the bridge's sandbox folders, no programs, no URLs. Grid-side checks (message cap, buying L$ with real money) sit at `App::send_from`, the single choke point that every `NetCommand` already goes through (and the one RLVa uses). |
@@ -239,7 +240,7 @@ crates/borailis-bridge/            new crate, no dependency on aurora-viewer
 ├─ src/counters.rs                 daily L$ and message counters (SL day), persisted
 ├─ src/idle.rs, src/spectator.rs   pure state machines
 └─ src/settings.rs                 the bridge's own settings file
-crates/aurora-viewer/src/borailis/ only with the feature: the App adapter
+crates/aurora-viewer/src/app/borailis/ only with the feature: the App adapter
 ├─ mod.rs                          AgentBridge field type, per-frame drain
 ├─ dispatch.rs                     Op → App calls / NetCommand
 ├─ observe.rs                      NetEvent/world → Event
@@ -275,26 +276,18 @@ touches, so a rebase cannot conflict there.
   anti-spam filter have already acted. It builds bridge events only for the
   pumps the client listens to, which costs nothing when nobody listens.
 
-### 4.3 Hooks into upstream files (the complete planned list)
+### 4.3 Hooks into upstream files
 
-Each hook is one line or one small block behind
-`#[cfg(feature = "borailis")]`, marked `// BORAILIS: <why>`, and listed in
-`docs/borailis-hooks.md`.
+The live list, kept up to date with every hook, is
+[docs/borailis-hooks.md](borailis-hooks.md). After the MVP: 8 marked
+spots in 5 upstream files (`Cargo.lock`, `aurora-viewer/Cargo.toml`,
+`cli.rs`, `app.rs`, `app/rlva_selftest.rs`), 38 lines in all.
 
-| File | Hook |
-|---|---|
-| `Cargo.toml` (workspace) | add `crates/borailis-bridge` to `members` |
-| `crates/aurora-viewer/Cargo.toml` | `borailis = ["dep:borailis-bridge"]`, and `borailis` in `default` so `check.ps1`, clippy and the tests build and lint it (otherwise the fork's code is never checked) |
-| `crates/aurora-viewer/src/main.rs` or `lib.rs` | `#[cfg(feature = "borailis")] mod borailis; mod branding;` |
-| `crates/aurora-viewer/src/cli.rs` | parse `--leap CMD` into a field (§3) |
-| `crates/aurora-viewer/src/app.rs` | (a) the `agent_bridge` field on `App` and its construction; (b) the per-frame drain after `pump_network_events`; (c) `observe` call in the event path; (d) the policy guard at the top of `send_from` (§5); (e) the spectator guard at the top of `window_event` and `device_event` (§7); (f) the idle cap folded into the value `frame_cap` returns at its call site (§7) |
-| `crates/aurora-viewer/src/ui/options/…` (Preferences page list) | one entry for the BorAIlis page |
-| branding call sites | §8: the window title, About, the icon and the app-data folder names, each replaced by a call into `branding::` |
-
-That is about 12 marked spots across 6 upstream files, plus the branding
-ones. `app.rs` is big (about 29k lines) and changes often upstream. Keeping
-each hook to one or two lines that call into `borailis::` keeps merge
-conflicts trivial.
+Still to come in later phases, each one or two lines: the policy guard at
+the top of `App::send_from` (buying L$ and land from the bridge), the
+spectator guard at the top of `window_event` and `device_event`, the idle
+cap folded into the `frame_cap` result at its call site, one entry in the
+Preferences page list, and the branding call sites (§8).
 
 ## 5. Safety rules enforced in the viewer
 
