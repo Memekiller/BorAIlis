@@ -60,9 +60,49 @@ the picture is refused until the sandbox phase), `say`, `touch`, `sit`,
 a person and to a group, and the events they bring (`chat`, `im` out,
 `refused`).
 
-## With Ibasho's tooling on a grid
+## On a grid (Second Life)
 
-Point Ibasho's launcher at the BorAIlis executable; its `--leap` command
-(the stub) is unchanged. Test on a local OpenSim grid first; Second Life
-only with an account flagged as a scripted agent and
-`scripted_agent_confirmed` set.
+The person does every step that touches the account or the grid; the
+agents working on this repository never log in (AGENTS.md, rule 1).
+
+Once, before the first test:
+
+1. **A test account**, an alt rather than a main account, **flagged as a
+   scripted agent** at https://secondlife.com/my/account/sisa.php (Linden
+   Lab's Scripted Agent Policy for any account a program drives).
+2. **Ibasho installed** in a Python 3.12+ environment (`pip install -e
+   ../ibasho`) and **configured** with `ibasho init`: `grid.name =
+   "secondlife"`, `grid.scripted_agent_flag_confirmed = true`. Its `[caps]`
+   still hold on the daemon's side; BorAIlis has no money caps of its own.
+3. **BorAIlis's bridge settings**, `~/.config/borailis/agent-bridge.json` on
+   Linux (`%APPDATA%\BorAIlis\BorAIlis\config\` on Windows):
+
+   ```json
+   { "enabled": true, "scripted_agent_confirmed": true }
+   ```
+
+   Without `scripted_agent_confirmed`, the bridge refuses everything but
+   quitting on Linden Lab's grids, whatever Ibasho's config says.
+
+Each test:
+
+```bash
+ibasho daemon                                 # in its own terminal
+IBASHO_PYTHON=/path/to/venv/bin/python scripts/borailis-agent.sh --title "Grid test"
+```
+
+`scripts/borailis-agent.sh` starts BorAIlis with Ibasho's stub as its
+`--leap` child; it reads the settings and changes none. Choose Second Life
+on the login screen and log in by hand: BorAIlis keeps its own saved
+logins, apart from Aurora's, so the first time it has none. Once in world,
+`ibasho status` names the avatar, and the `ibasho` commands drive it:
+`look`, `say`, `im`, `walk`, `sit`, `stand`, `touch`, `friends`, `ims`.
+
+Not usable yet with BorAIlis: `ibasho up`, `login` and `selfcheck` (they
+need the Second Life viewer's saved-login file and auto-login, and the
+build ops); pictures (`shot`, the one in `look`); notifications (answering
+dialogs, offers, teleport requests); money, build and inventory ops.
+
+What the grid shows that the demo can't: object names and owners in
+`look`, incoming IMs, teleports between regions (`ibasho tp`), and how the
+agent's chat and IMs appear to other residents.
