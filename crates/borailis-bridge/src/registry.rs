@@ -54,7 +54,7 @@ pub const APIS: &[Api] = &[
                 "get {ids, fetch=true, children=false, full=false, timeout} -> {objects, missing?}",
                 true,
             ),
-            ("find", "find {prefix} -> {ids}", false),
+            ("find", "find {prefix} -> {ids}", true),
             ("request", "request {ids}", false),
             ("select", "select {ids, add?}", false),
             ("deselect", "deselect {ids?}", false),
@@ -145,7 +145,24 @@ pub const APIS: &[Api] = &[
             ("stopAutoPilot", "stopAutoPilot", true),
             ("getAutoPilot", "getAutoPilot", false),
             ("lookAt", "lookAt {obj_uuid | position}", false),
+            (
+                "getCamera",
+                "getCamera -> {position, rotation, fov}: region metres, the view along local +x, vertical fov in radians",
+                true,
+            ),
+            (
+                "setCameraParams",
+                "setCameraParams {camera_pos?, focus_pos?, camera_locked?, focus_locked?, distance?, ...}: as llSetCameraParams, then active",
+                true,
+            ),
+            ("setFollowCamActive", "setFollowCamActive {active}", true),
+            ("removeCameraParams", "removeCameraParams", true),
             ("getGroups", "getGroups -> {groups}", true),
+            (
+                "getNearbyAvatarsList",
+                "getNearbyAvatarsList {dist=64} -> {result: [{id, name, region_pos, global_pos}]}",
+                true,
+            ),
         ],
     },
     Api {

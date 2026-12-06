@@ -127,12 +127,32 @@ pub enum Op {
         path: std::path::PathBuf,
         ui: bool,
     },
+    /// LLAgent getCamera: where the camera is and where it looks.
+    GetCamera,
+    /// LLAgent setCameraParams: follow-camera properties by their wire ids
+    /// (llfollowcamparams.h), activation included, positions in region
+    /// coordinates.
+    SetCameraParams(Vec<(i32, f32)>),
+    /// LLAgent setFollowCamActive.
+    FollowCamActive(bool),
+    /// LLAgent removeCameraParams.
+    RemoveCameraParams,
+    /// IbashoObjects find: objects in view whose id starts with `prefix`.
+    FindObjects {
+        prefix: String,
+    },
+    /// LLAgent getNearbyAvatarsList.
+    NearbyAvatars {
+        dist: f32,
+    },
 }
 
 /// Longest text an op takes: an IM or chat line is split by the viewer at
 /// 1023 bytes (aurora-net message_split.rs); past a few parts it is a flood.
 pub const MAX_TEXT: usize = 4096;
 pub const MAX_IDS: usize = 500;
+/// The most objects `nearby` lists.
+pub const MAX_NEARBY: usize = 5000;
 
 pub type ArgResult<T> = Result<T, String>;
 
@@ -171,6 +191,12 @@ pub fn parse(pump: &str, op: &str, a: &Llsd) -> Option<ArgResult<Op>> {
         ("LLAgent", "startAutoPilot") => autopilot(a),
         ("LLAgent", "stopAutoPilot") => Ok(Op::StopAutoPilot),
         ("LLViewerWindow", "saveSnapshot") => snapshot(a),
+        ("LLAgent", "getCamera") => Ok(Op::GetCamera),
+        ("LLAgent", "setCameraParams") => camera_params(a),
+        ("LLAgent", "setFollowCamActive") => flag(a, "active", false).map(Op::FollowCamActive),
+        ("LLAgent", "removeCameraParams") => Ok(Op::RemoveCameraParams),
+        ("IbashoObjects", "find") => find(a),
+        ("LLAgent", "getNearbyAvatarsList") => num_or(a, "dist", 64.0, 0.0, 4096.0).map(|dist| Op::NearbyAvatars { dist }),
         _ => return None,
     })
 }
@@ -221,7 +247,8 @@ fn nearby(a: &Llsd) -> ArgResult<NearbyArgs> {
     };
     Ok(NearbyArgs {
         dist: num_or(a, "dist", 20.0, 0.0, 1024.0)?,
-        limit: num_or(a, "limit", 40.0, 1.0, MAX_IDS as f32)? as usize,
+        // Ibasho asks for up to 2000 (without names) to resolve a short id
+        limit: num_or(a, "limit", 40.0, 1.0, MAX_NEARBY as f32)? as usize,
         fetch: flag(a, "fetch", true)?,
         timeout: num_or(a, "timeout", 4.0, 0.0, 60.0)?,
         attachments: flag(a, "attachments", false)?,
@@ -276,6 +303,59 @@ fn autopilot(a: &Llsd) -> ArgResult<Op> {
         stop_distance: num_or(a, "stop_distance", 0.0, 0.0, 256.0)?,
         allow_flying: flag(a, "allow_flying", true)?,
     })
+}
+
+/// LLAgentListener::setFollowCamParams's keys (llagentlistener.cpp), as
+/// llSetCameraParams's (FOLLOWCAM_* of llfollowcamparams.h): (key, first
+/// wire id, components).
+const CAMERA_KEYS: &[(&str, i32, usize)] = &[
+    ("camera_pitch", 0, 1),
+    ("focus_offset", 2, 3),
+    ("camera_lag", 5, 1),
+    ("focus_lag", 6, 1),
+    ("distance", 7, 1),
+    ("behindness_angle", 8, 1),
+    ("behindness_lag", 9, 1),
+    ("camera_threshold", 10, 1),
+    ("focus_threshold", 11, 1),
+    ("camera_pos", 14, 3),
+    ("focus_pos", 18, 3),
+    ("camera_locked", 21, 1),
+    ("focus_locked", 22, 1),
+];
+/// FOLLOWCAM_ACTIVE: setCameraParams sets, "and then activates it".
+pub const CAMERA_ACTIVE: i32 = 12;
+
+fn camera_params(a: &Llsd) -> ArgResult<Op> {
+    let mut props = Vec::new();
+    for (key, id, n) in CAMERA_KEYS {
+        if a.get(key).is_undef() {
+            continue;
+        }
+        if *n == 3 {
+            let c = vec3(a, key)?;
+            if c.iter().any(|x| x.abs() > 100_000.0) {
+                return Err(format!("{key} is out of range"));
+            }
+            for (i, x) in c.iter().enumerate() {
+                props.push((id + i as i32, *x));
+            }
+        } else if key.ends_with("_locked") {
+            props.push((*id, if flag(a, key, false)? { 1.0 } else { 0.0 }));
+        } else {
+            props.push((*id, num(a, key)?));
+        }
+    }
+    props.push((CAMERA_ACTIVE, 1.0));
+    Ok(Op::SetCameraParams(props))
+}
+
+fn find(a: &Llsd) -> ArgResult<Op> {
+    let prefix = text(a, "prefix", 36)?.trim().to_ascii_lowercase();
+    if !prefix.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
+        return Err("prefix must be the start of an id".into());
+    }
+    Ok(Op::FindObjects { prefix })
 }
 
 fn snapshot(a: &Llsd) -> ArgResult<Op> {

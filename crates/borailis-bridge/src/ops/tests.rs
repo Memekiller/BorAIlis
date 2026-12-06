@@ -102,6 +102,11 @@ fn objects_nearby_and_get() {
     };
     assert_eq!((n.dist, n.limit, n.fetch, n.attachments, n.query), (20.0, 40, true, false, None));
     err("IbashoObjects", "nearby", llsd_map! { "limit" => 0 });
+    assert!(matches!(
+        ok("IbashoObjects", "nearby", llsd_map! { "limit" => 2000 }),
+        Op::ObjectsNearby(_)
+    ));
+    err("IbashoObjects", "nearby", llsd_map! { "limit" => 6000 });
     err("IbashoObjects", "nearby", llsd_map! { "dist" => 5000 });
     let Op::ObjectsGet(g) = ok("IbashoObjects", "get", llsd_map! { "ids" => vec![Llsd::from(A)] }) else {
         panic!("get")
@@ -196,4 +201,51 @@ fn a_channel_prefix_on_channel_0_picks_the_channel() {
         Op::SendChat { channel: 3, .. }
     ));
     err("LLChatBar", "sendChat", llsd_map! { "message" => "/0 " });
+}
+
+#[test]
+fn camera_params_follow_llsetcameraparams_ids_and_activate() {
+    let Op::SetCameraParams(p) = ok(
+        "LLAgent",
+        "setCameraParams",
+        llsd_map! {
+            "camera_pos" => vec![Llsd::from(10), Llsd::from(20), Llsd::from(30)],
+            "focus_pos" => vec![Llsd::from(11), Llsd::from(21), Llsd::from(31)],
+            "camera_locked" => true,
+            "focus_locked" => true,
+        },
+    ) else {
+        panic!("camera")
+    };
+    assert_eq!(
+        p,
+        vec![
+            (14, 10.0),
+            (15, 20.0),
+            (16, 30.0),
+            (18, 11.0),
+            (19, 21.0),
+            (20, 31.0),
+            (21, 1.0),
+            (22, 1.0),
+            (12, 1.0)
+        ]
+    );
+    err("LLAgent", "setCameraParams", llsd_map! { "camera_pos" => vec![Llsd::from(1)] });
+    err("LLAgent", "setCameraParams", llsd_map! { "distance" => "far" });
+    assert_eq!(
+        ok("LLAgent", "setFollowCamActive", llsd_map! { "active" => false }),
+        Op::FollowCamActive(false)
+    );
+    assert_eq!(ok("LLAgent", "removeCameraParams", Llsd::new_map()), Op::RemoveCameraParams);
+}
+
+#[test]
+fn find_takes_the_start_of_an_id() {
+    assert_eq!(
+        ok("IbashoObjects", "find", llsd_map! { "prefix" => "A0E0" }),
+        Op::FindObjects { prefix: "a0e0".into() }
+    );
+    err("IbashoObjects", "find", llsd_map! { "prefix" => "zz" });
+    err("IbashoObjects", "find", Llsd::new_map());
 }

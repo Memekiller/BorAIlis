@@ -270,6 +270,96 @@ impl App {
                 self.agent_bridge.optics.ask(ticket, path, ui);
                 return;
             }
+            Op::GetCamera => {
+                // the view along the camera's local +x, +y left, +z up
+                // (Ibasho's geometry.Camera.from_quat), region metres
+                let f = self.camera.forward().normalize_or(Vec3::X);
+                let left = Vec3::Z.cross(f).normalize_or(Vec3::Y);
+                let up = f.cross(left);
+                let q = glam::Quat::from_mat3(&glam::Mat3::from_cols(f, left, up));
+                let p = self.camera.position;
+                let mut m = Llsd::new_map();
+                m.insert("position", vec3([p.x, p.y, p.z]));
+                m.insert(
+                    "rotation",
+                    Llsd::Array([q.x, q.y, q.z, q.w].iter().map(|c| Llsd::Real(*c as f64)).collect()),
+                );
+                m.insert("fov", self.camera.fov_y as f64);
+                m
+            }
+            Op::SetCameraParams(props) => {
+                // LLAgentListener::setFollowCamParams: the agent is the
+                // source, as a script's llSetCameraParams makes its object one
+                let me = self.world.agent_id;
+                match self.world.main_region {
+                    Some(handle) => {
+                        let origin = self.world.region_offset(handle).unwrap_or(Vec3::ZERO);
+                        self.world.scripted_camera.set(me, handle, &props, origin);
+                        Llsd::new_map()
+                    }
+                    None => error("not in a region"),
+                }
+            }
+            Op::FollowCamActive(on) => {
+                let me = self.world.agent_id;
+                if on {
+                    if let Some(handle) = self.world.main_region {
+                        let origin = self.world.region_offset(handle).unwrap_or(Vec3::ZERO);
+                        self.world
+                            .scripted_camera
+                            .set(me, handle, &[(borailis_bridge::ops::CAMERA_ACTIVE, 1.0)], origin);
+                    }
+                } else {
+                    self.world.scripted_camera.deactivate(me);
+                }
+                Llsd::new_map()
+            }
+            Op::RemoveCameraParams => {
+                let me = self.world.agent_id;
+                self.world.scripted_camera.clear(me);
+                Llsd::new_map()
+            }
+            Op::FindObjects { prefix } => {
+                let ids: Vec<Llsd> = self
+                    .borailis_object_views(true)
+                    .into_iter()
+                    .filter(|v| v.id.to_string().starts_with(&prefix))
+                    .map(|v| Llsd::Uuid(v.id))
+                    .collect();
+                let mut m = Llsd::new_map();
+                m.insert("ids", Llsd::Array(ids));
+                m
+            }
+            Op::NearbyAvatars { dist } => {
+                // LLAgentListener::getNearbyAvatarsList's shape, as Ibasho reads it
+                let me = self.world.agent.position;
+                let origin = self.world.agent_global().map(|g| (g.x - me.x as f64, g.y - me.y as f64));
+                let list: Vec<Llsd> = crate::world::radar::sightings(&self.world)
+                    .into_iter()
+                    .filter(|s| s.position.distance(me) <= dist)
+                    .map(|s| {
+                        let p = s.position;
+                        let mut m = Llsd::new_map();
+                        m.insert("id", s.id);
+                        m.insert("name", self.world.person_name(&s.id).unwrap_or_default());
+                        m.insert("region_pos", vec3([p.x, p.y, p.z]));
+                        if let Some((ox, oy)) = origin {
+                            m.insert(
+                                "global_pos",
+                                Llsd::Array(vec![
+                                    Llsd::Real(ox + p.x as f64),
+                                    Llsd::Real(oy + p.y as f64),
+                                    Llsd::Real(p.z as f64),
+                                ]),
+                            );
+                        }
+                        m
+                    })
+                    .collect();
+                let mut m = Llsd::new_map();
+                m.insert("result", Llsd::Array(list));
+                m
+            }
             Op::StopAutoPilot => {
                 self.stop_autopilot(true);
                 Llsd::new_map()
@@ -511,6 +601,8 @@ impl App {
             policy::ALLOW_LAND => Llsd::from(b.settings.allow_land_buy),
             policy::ALLOW_CURRENCY => Llsd::from(b.settings.allow_currency_buy),
             policy::MATURITY => Llsd::from(self.world.agent_access().preferred as i32),
+            policy::CAMERA_ANGLE => Llsd::Real(self.camera.fov_y as f64),
+            policy::DRAW_DISTANCE => Llsd::Real(self.settings.draw_distance as f64),
             policy::CURRENT_GRID => Llsd::from(crate::world::chat_log::grid_name(
                 &self.settings.grid,
                 &self.settings.custom_login_uri,
@@ -563,12 +655,12 @@ impl App {
         const PCODE_AVATAR: u8 = 47;
         let me = self.world.agent.position;
         // (region, parent local id) -> prims, seated avatars
-        let mut children: HashMap<(aurora_net::RegionHandle, u32), (u32, bool)> = HashMap::new();
+        let mut children: HashMap<(aurora_net::RegionHandle, u32), (u32, Vec<Uuid>)> = HashMap::new();
         for (_, o) in self.world.objects.iter() {
             if o.parent_id != 0 {
                 let e = children.entry((o.key.region, o.parent_id)).or_default();
                 if o.pcode == PCODE_AVATAR {
-                    e.1 = true;
+                    e.1.push(o.full_id);
                 } else {
                     e.0 += 1;
                 }
@@ -616,7 +708,7 @@ impl App {
                 Some(at) => at + offset,
                 None => o.position + offset,
             };
-            let (prims, seated) = children.get(&(o.key.region, o.key.local_id)).copied().unwrap_or_default();
+            let (prims, seated) = children.get(&(o.key.region, o.key.local_id)).cloned().unwrap_or_default();
             let shape = if o.volume.is_mesh() {
                 "mesh"
             } else if o.volume.sculpt.is_some() {

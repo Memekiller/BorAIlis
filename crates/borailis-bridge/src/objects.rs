@@ -63,7 +63,8 @@ pub struct ObjectView {
     pub dist: f32,
     pub shape: &'static str,
     pub prims: u32,
-    pub seated: bool,
+    /// Who sits on it.
+    pub seated: Vec<Uuid>,
     pub text: String,
     pub text_color: [u8; 4],
     pub flags: u32,
@@ -120,7 +121,9 @@ impl ObjectView {
         m.insert("dist", self.dist as f64);
         m.insert("shape", self.shape);
         m.insert("prims", self.prims);
-        m.insert("seated", self.seated);
+        if !self.seated.is_empty() {
+            m.insert("seated", Llsd::Array(self.seated.iter().map(|id| Llsd::Uuid(*id)).collect()));
+        }
         m.insert("text", self.text.clone());
         m.insert(
             "text_color",
@@ -275,7 +278,7 @@ mod tests {
             dist: 2.0,
             shape: "box",
             prims: 1,
-            seated: false,
+            seated: Vec::new(),
             text: "Sale".into(),
             text_color: [255, 255, 255, 255],
             flags: (1 << 7) | (1 << 9),

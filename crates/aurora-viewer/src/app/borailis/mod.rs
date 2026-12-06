@@ -90,6 +90,9 @@ pub(crate) struct AgentBridge {
     ignored: HashMap<String, borailis_bridge::Llsd>,
     /// The agent's pictures waiting or under way.
     optics: optics::Optics,
+    /// A `face` being turned to with the turn keys: the yaw, and when to
+    /// give up.
+    face_target: Option<(f32, Instant)>,
 }
 
 impl Default for AgentBridge {
@@ -105,6 +108,7 @@ impl Default for AgentBridge {
             heard: Vec::new(),
             ignored: HashMap::new(),
             optics: Default::default(),
+            face_target: None,
         }
     }
 }
@@ -211,17 +215,36 @@ impl App {
     /// The input hook: the agent's `move` held like keys this frame (app.rs
     /// `update_move_input`).
     pub(super) fn borailis_hold_keys(&mut self, i: &mut crate::agent::MoveInput, dt: f32) {
-        if self.agent_bridge.mover.active.is_none() {
+        if self.agent_bridge.mover.active.is_none() && self.agent_bridge.face_target.is_none() {
             return;
         }
+        // A script that took the controls (a robot controller, a vehicle)
+        // gets turns as held turn keys, as the Second Life viewer sends
+        // them: the body's yaw is the script's then (`rotate_grabbed`).
+        let grabbed = self.world.agent.rotate_grabbed;
+        let now = Instant::now();
         if let Some((fly, face)) = self.agent_bridge.mover.take_setup() {
             if fly && !self.world.agent.flying {
                 self.toggle_fly();
             }
             if let Some(bearing) = face {
                 let target = borailis_bridge::movement::yaw_of_heading(bearing);
-                let now = self.world.agent.yaw;
-                self.world.agent.yaw_by(wrap_angle(target - now));
+                if grabbed {
+                    self.agent_bridge.face_target = Some((target, now + FACE_WITH_KEYS_FOR));
+                } else {
+                    let yaw = self.world.agent.yaw;
+                    self.world.agent.yaw_by(wrap_angle(target - yaw));
+                }
+            }
+        }
+        if let Some((target, until)) = self.agent_bridge.face_target {
+            let delta = wrap_angle(target - self.world.agent.yaw);
+            if delta.abs() < FACE_CLOSE_ENOUGH || now >= until {
+                self.agent_bridge.face_target = None;
+            } else if delta > 0.0 {
+                i.turn_left = true;
+            } else {
+                i.turn_right = true;
             }
         }
         let (held, ended) = self.agent_bridge.mover.tick(Instant::now());
@@ -235,14 +258,28 @@ impl App {
         i.nudge_fb |= held.nudge_fb;
         i.nudge_lr |= held.nudge_lr;
         if held.turn != 0.0 {
-            // + clockwise on the compass is - on the viewer's yaw
-            self.world.agent.yaw_by(-(held.turn.to_radians()) * dt);
+            if grabbed {
+                // + clockwise: the right turn key
+                if held.turn > 0.0 {
+                    i.turn_right = true;
+                } else {
+                    i.turn_left = true;
+                }
+            } else {
+                // + clockwise on the compass is - on the viewer's yaw
+                self.world.agent.yaw_by(-(held.turn.to_radians()) * dt);
+            }
         }
         if let Some(e) = ended {
             self.borailis_move_ended(e);
         }
     }
 }
+
+/// A `face` turned with keys (a script holds the controls) stops this close
+/// to its bearing, or after this long.
+const FACE_CLOSE_ENOUGH: f32 = 0.06;
+const FACE_WITH_KEYS_FOR: std::time::Duration = std::time::Duration::from_secs(6);
 
 /// An angle brought into -π..π.
 fn wrap_angle(a: f32) -> f32 {

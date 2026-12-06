@@ -156,6 +156,10 @@ pub const ALLOW_LAND: &str = "IbashoAllowLandBuy";
 pub const ALLOW_CURRENCY: &str = "IbashoAllowCurrencyBuy";
 pub const MATURITY: &str = "PreferredMaturity";
 pub const CURRENT_GRID: &str = "CurrentGrid";
+/// The vertical field of view in radians (Ibasho's `fov`), read only.
+pub const CAMERA_ANGLE: &str = "CameraAngle";
+/// The draw distance in metres, read only (Ibasho's overhead reads it).
+pub const DRAW_DISTANCE: &str = "RenderFarClip";
 
 /// Ibasho's spending caps. BorAIlis has none (decided): a `set` is taken
 /// and its value reported back, but limits nothing, so Ibasho's daemon,
@@ -196,7 +200,16 @@ pub fn check_get(key: &str) -> Result<(), Refusal> {
     if SECRET.iter().any(|s| s.eq_ignore_ascii_case(key)) {
         return Err(Refusal::new(Rule::Settings, what, format!("{key} is never readable")));
     }
-    let known = [MESSAGE_CAP, SPECTATOR, ALLOW_LAND, ALLOW_CURRENCY, MATURITY, CURRENT_GRID];
+    let known = [
+        MESSAGE_CAP,
+        SPECTATOR,
+        ALLOW_LAND,
+        ALLOW_CURRENCY,
+        MATURITY,
+        CURRENT_GRID,
+        CAMERA_ANGLE,
+        DRAW_DISTANCE,
+    ];
     if known.contains(&key) || IGNORED_CAPS.contains(&key) || QUIET_SETS.iter().any(|(k, _)| *k == key) {
         return Ok(());
     }
@@ -250,7 +263,7 @@ pub fn check_set(key: &str, value: &Llsd, message_cap: u32, maturity: u8) -> Res
         }
         return refuse(format!("{key} can't be set that way from the agent bridge"));
     }
-    if [SPECTATOR, ALLOW_LAND, ALLOW_CURRENCY, CURRENT_GRID].contains(&key) {
+    if [SPECTATOR, ALLOW_LAND, ALLOW_CURRENCY, CURRENT_GRID, CAMERA_ANGLE].contains(&key) {
         return refuse(format!("{key} is the person's to change"));
     }
     refuse(format!("{key} is not a setting the agent bridge can change"))
