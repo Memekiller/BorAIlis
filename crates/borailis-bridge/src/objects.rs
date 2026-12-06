@@ -132,7 +132,10 @@ impl ObjectView {
             .map(|(_, n)| Llsd::from(*n))
             .collect();
         m.insert("flags", Llsd::Array(flags));
-        m.insert("click_action", click_action_name(self.click_action));
+        // the default (a plain touch) is left out, as Ibasho's viewer does
+        if self.click_action != 0 {
+            m.insert("click_action", click_action_name(self.click_action));
+        }
         if let Some(a) = self.attached_to {
             m.insert("attached_to", a);
             m.insert("attach_point", self.attach_point as i32);
@@ -150,10 +153,13 @@ impl ObjectView {
                 perms.insert(*k, perm_letters(v));
             }
             m.insert("perms", perms);
-            let mut sale = Llsd::new_map();
-            sale.insert("type", sale_type_name(p.sale_type));
-            sale.insert("price", p.sale_price);
-            m.insert("sale", sale);
+            // only an object that is for sale says so
+            if p.sale_type != 0 {
+                let mut sale = Llsd::new_map();
+                sale.insert("type", sale_type_name(p.sale_type));
+                sale.insert("price", p.sale_price);
+                m.insert("sale", sale);
+            }
         }
         m
     }
@@ -294,6 +300,13 @@ mod tests {
         assert_eq!(m.get("perms").get("base"), &Llsd::from("MC"));
         assert_eq!(m.get("perms").get("next"), &Llsd::from("T"));
         assert_eq!(m.get("sale").get("type"), &Llsd::from("copy"));
+        let not_for_sale = Props { sale_type: 0, ..p.clone() };
+        assert!(!v.to_llsd(Some(&not_for_sale)).has("sale"));
+        let plain_touch = ObjectView {
+            click_action: 0,
+            ..v.clone()
+        };
+        assert!(!plain_touch.to_llsd(None).has("click_action"));
         assert!(v.matches("chai", Some(&p)) && v.matches("SALE", None) && !v.matches("table", Some(&p)));
     }
 }
