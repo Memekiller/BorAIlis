@@ -15,13 +15,15 @@
 //   health: ok (90%)       health: level (80%)
 //   ares status: {...the whole status record...}
 //
-// HEALTH_KEY: the status record's key for health/integrity. Left empty, no health
-// lines are said. To find the right key, touch the unit's script prim (or reset the
-// script): it owner-says the whole record once ("ares status: ..."), which the
-// sidecar keeps in body-status.json. A value from 0 to 1 is read as a ratio, a larger
-// one as a percentage.
+// Health: ARES keeps it in its `repair` linkset-data record, as `integrity` (0 to 1),
+// beside `autorepair` and `autorepairing`. HEALTH_RECORD and HEALTH_KEY name them;
+// set HEALTH_KEY to "" to report the battery only. A value from 0 to 1 is read as a
+// ratio, a larger one as a percentage. Touching the unit (the owner) or resetting the
+// script owner-says the whole `status` record ("ares status: ..."), which the sidecar
+// keeps in body-status.json.
 
-string HEALTH_KEY = "";
+string HEALTH_RECORD = "repair";
+string HEALTH_KEY = "integrity";
 
 float BATTERY_LOW = 0.20;
 float BATTERY_CRITICAL = 0.05;
@@ -81,7 +83,7 @@ check()
     integer healthBand = 0;
     if (HEALTH_KEY != "")
     {
-        string raw = llJsonGetValue(status, [HEALTH_KEY]);
+        string raw = llJsonGetValue(llLinksetDataRead(HEALTH_RECORD), [HEALTH_KEY]);
         if (raw != JSON_INVALID && raw != JSON_NULL && raw != "")
         {
             hasHealth = TRUE;
@@ -153,7 +155,7 @@ default
 
     linkset_data(integer action, string name, string value)
     {
-        if (name == "status") check();
+        if (name == "status" || name == HEALTH_RECORD) check();
     }
 
     timer()

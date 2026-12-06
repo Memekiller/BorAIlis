@@ -36,9 +36,9 @@ Ibasho's `ibasho keeper setup` makes it (`~/Ibasho/life` by default). For a Nani
 ## Setting up the monitor
 
 1. Put `ares_status_monitor.lsl` in a new script inside the ARES unit (it needs modify permission there).
-2. It owner-says `ares status: {...}` once when it starts; the sidecar keeps it as `body-status.json`. Find the
-   key that holds health or integrity there, set `HEALTH_KEY` at the top of the script to it, and save. Until
-   then it reports the battery only.
+2. It reads the battery from ARES's `status` linkset-data record (`charge-ratio`, `charging`) and health from its
+   `repair` record (`integrity`, 0 to 1). It owner-says the `status` record once when it starts, which the sidecar
+   keeps as `body-status.json`. ARES also keeps `thermal` and `persona` records, not read yet.
 
 ## Running, with each test
 
