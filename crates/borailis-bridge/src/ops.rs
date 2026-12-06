@@ -102,7 +102,21 @@ pub enum Op {
         key: String,
         value: Llsd,
     },
-    NotificationsForward,
+    /// LLNotifications forward: visible notifications go to `pump` (none:
+    /// forwarding stops).
+    NotificationsForward {
+        pump: Option<String>,
+    },
+    /// LLNotifications respond: `response` maps button names to true, or
+    /// `!!llTextBox!!` to the text typed.
+    NotificationRespond {
+        id: Uuid,
+        response: Llsd,
+    },
+    /// LLNotifications cancel: dismissed without an answer.
+    NotificationCancel {
+        id: Uuid,
+    },
     PostStartupState,
     GetStateTable,
     Quit {
@@ -141,6 +155,12 @@ pub enum Op {
     FindObjects {
         prefix: String,
     },
+    /// LLAgent startFollowPilot: follow `leader`.
+    FollowPilot {
+        leader: Uuid,
+    },
+    /// LLAgent getAutoPilot.
+    GetAutoPilot,
     /// LLAgent getNearbyAvatarsList.
     NearbyAvatars {
         dist: f32,
@@ -179,7 +199,9 @@ pub fn parse(pump: &str, op: &str, a: &Llsd) -> Option<ArgResult<Op>> {
             key,
             value: a.get("value").clone(),
         }),
-        ("LLNotifications", "forward") => Ok(Op::NotificationsForward),
+        ("LLNotifications", "forward") => forward(a),
+        ("LLNotifications", "respond") => respond(a),
+        ("LLNotifications", "cancel") => uuid(a, "uuid").map(|id| Op::NotificationCancel { id }),
         ("LLStartUp", "postStartupState") => Ok(Op::PostStartupState),
         ("LLStartUp", "getStateTable") => Ok(Op::GetStateTable),
         ("LLAppViewer", "requestQuit") => Ok(Op::Quit { force: false }),
@@ -196,6 +218,8 @@ pub fn parse(pump: &str, op: &str, a: &Llsd) -> Option<ArgResult<Op>> {
         ("LLAgent", "setFollowCamActive") => flag(a, "active", false).map(Op::FollowCamActive),
         ("LLAgent", "removeCameraParams") => Ok(Op::RemoveCameraParams),
         ("IbashoObjects", "find") => find(a),
+        ("LLAgent", "startFollowPilot") => uuid(a, "leader_id").map(|leader| Op::FollowPilot { leader }),
+        ("LLAgent", "getAutoPilot") => Ok(Op::GetAutoPilot),
         ("LLAgent", "getNearbyAvatarsList") => num_or(a, "dist", 64.0, 0.0, 4096.0).map(|dist| Op::NearbyAvatars { dist }),
         _ => return None,
     })
@@ -356,6 +380,30 @@ fn find(a: &Llsd) -> ArgResult<Op> {
         return Err("prefix must be the start of an id".into());
     }
     Ok(Op::FindObjects { prefix })
+}
+
+fn forward(a: &Llsd) -> ArgResult<Op> {
+    if !flag(a, "forward", true)? {
+        return Ok(Op::NotificationsForward { pump: None });
+    }
+    Ok(Op::NotificationsForward {
+        pump: Some(text(a, "pump", 64)?),
+    })
+}
+
+fn respond(a: &Llsd) -> ArgResult<Op> {
+    let id = uuid(a, "uuid")?;
+    let response = a.get("response").clone();
+    let Llsd::Map(m) = &response else {
+        return Err("response must be a map of button names".into());
+    };
+    if m.len() > 32
+        || m.iter()
+            .any(|(k, v)| k.len() > 128 || matches!(v, Llsd::String(s) if s.len() > 1024))
+    {
+        return Err("response is too large".into());
+    }
+    Ok(Op::NotificationRespond { id, response })
 }
 
 fn snapshot(a: &Llsd) -> ArgResult<Op> {

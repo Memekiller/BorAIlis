@@ -170,3 +170,21 @@ fn unserved_ops_are_answered_without_a_refused_event() {
     let ev = c.event("IbashoEvents").expect("event");
     assert_eq!(ev.get("what"), &Llsd::from("LLWindow keyDown"));
 }
+
+#[test]
+fn notifications_go_to_the_forward_pump_once_listened_to() {
+    let (mut b, mut c) = pair(BridgeSettings::default());
+    let l = c.command("listen", llsd_map! { "source" => "IbashoNotify", "listener" => "n" });
+    let f = c.post(
+        "LLNotifications",
+        llsd_map! { "op" => "forward", "channel" => "Visible", "pump" => "IbashoNotify" },
+    );
+    let bad = c.command("listen", llsd_map! { "source" => "LoginProgress", "listener" => "x" });
+    settle(&mut b, Gate::default());
+    assert!(c.answer(l).expect("answer").get("status").as_bool());
+    assert!(c.answer(f).is_some());
+    assert!(!c.answer(bad).expect("answer").get("status").as_bool());
+    assert!(b.forwarding_notifications());
+    b.emit_notification(llsd_map! { "id" => "x", "name" => "ScriptDialog" });
+    assert_eq!(c.event("IbashoNotify").expect("event").get("name"), &Llsd::from("ScriptDialog"));
+}

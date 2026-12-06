@@ -97,7 +97,14 @@ impl CommandPump {
                     m.insert("error", "listen with a dest is not served by BorAIlis");
                     return m;
                 }
-                if !registry::EVENT_PUMPS.contains(&source.as_str()) {
+                // the event pumps, or one the client names for its forwarded
+                // notifications (LLNotifications forward); never a login pump,
+                // whose requests carry the password's hash (Ibasho refuses
+                // those too)
+                let plain =
+                    !source.is_empty() && source.len() <= 64 && source.chars().all(|c| c.is_ascii_alphanumeric() || "_-.".contains(c));
+                let low = source.to_ascii_lowercase();
+                if !registry::EVENT_PUMPS.contains(&source.as_str()) && (!plain || low.contains("login") || low.contains("xmlrpc")) {
                     m.insert("status", false);
                     m.insert("error", format!("BorAIlis has no event pump {source:?} to listen to"));
                     return m;

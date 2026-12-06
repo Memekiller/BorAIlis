@@ -143,7 +143,12 @@ pub const APIS: &[Api] = &[
                 true,
             ),
             ("stopAutoPilot", "stopAutoPilot", true),
-            ("getAutoPilot", "getAutoPilot", false),
+            ("getAutoPilot", "getAutoPilot -> {enabled, target_global?, leader_id?}", true),
+            (
+                "startFollowPilot",
+                "startFollowPilot {leader_id}: follow that avatar (Aurora's follow, with its distance and teleport recovery)",
+                true,
+            ),
             ("lookAt", "lookAt {obj_uuid | position}", false),
             (
                 "getCamera",
@@ -184,8 +189,8 @@ pub const APIS: &[Api] = &[
         desc: "Visible notifications",
         ops: &[
             ("forward", "forward {channel, pump, forward}", true),
-            ("respond", "respond {uuid, response}", false),
-            ("cancel", "cancel {uuid}", false),
+            ("respond", "respond {uuid, response}", true),
+            ("cancel", "cancel {uuid}", true),
         ],
     },
     Api {

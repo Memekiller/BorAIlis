@@ -249,3 +249,14 @@ fn find_takes_the_start_of_an_id() {
     err("IbashoObjects", "find", llsd_map! { "prefix" => "zz" });
     err("IbashoObjects", "find", Llsd::new_map());
 }
+
+#[test]
+fn follow_takes_the_leader() {
+    assert_eq!(
+        ok("LLAgent", "startFollowPilot", llsd_map! { "leader_id" => A }),
+        Op::FollowPilot {
+            leader: Uuid::parse_str(A).expect("uuid")
+        }
+    );
+    err("LLAgent", "startFollowPilot", Llsd::new_map());
+}

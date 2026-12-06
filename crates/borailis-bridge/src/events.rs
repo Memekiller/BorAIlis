@@ -109,6 +109,10 @@ pub enum Event {
         reason: Option<String>,
     },
     StartupState(&'static str),
+    /// The autopilot (a walk or a follow) ended: whether it got there.
+    Autopilot {
+        success: bool,
+    },
     Refused(Refusal),
 }
 
@@ -122,6 +126,7 @@ impl Event {
             Event::Chat { .. } => "LLChat",
             Event::Teleport { .. } => "LLTeleport",
             Event::StartupState(_) => "StartupState",
+            Event::Autopilot { .. } => "LLAutopilot",
             _ => crate::registry::IBASHO_EVENTS,
         }
     }
@@ -206,6 +211,9 @@ impl Event {
             }
             Event::StartupState(s) => {
                 m.insert("str", *s);
+            }
+            Event::Autopilot { success } => {
+                m.insert("success", *success);
             }
             Event::Refused(r) => return r.event(),
         }

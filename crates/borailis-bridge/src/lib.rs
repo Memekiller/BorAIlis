@@ -52,6 +52,8 @@ pub struct Bridge {
     last_request: Option<Instant>,
     events_lost: bool,
     closed: bool,
+    /// Where visible notifications go (LLNotifications forward).
+    notify_pump: Option<String>,
 }
 
 pub fn unix_now() -> i64 {
@@ -92,6 +94,7 @@ impl Bridge {
             last_request: None,
             events_lost: false,
             closed: false,
+            notify_pump: None,
         })
     }
 
@@ -179,6 +182,11 @@ impl Bridge {
             self.refuse(&req.ticket, r);
             return None;
         }
+        if let Op::NotificationsForward { pump } = &op {
+            self.notify_pump = pump.clone();
+            self.answer(&req.ticket, Llsd::new_map());
+            return None;
+        }
         let op = match op {
             Op::Snapshot { path, ui } => match sandbox::picture_target(&path, &self.paths.shots_dirs(&self.settings)) {
                 Ok(path) => Op::Snapshot { path, ui },
@@ -245,6 +253,26 @@ impl Bridge {
             pump: pump.into(),
             data: ev.to_llsd(),
         }) {
+            self.events_lost = true;
+        }
+    }
+
+    /// Whether visible notifications are forwarded and listened to.
+    pub fn forwarding_notifications(&self) -> bool {
+        self.notify_pump.as_deref().is_some_and(|p| self.command.is_listening(p))
+    }
+
+    /// A visible notification, on the pump `LLNotifications forward` named
+    /// (LLNotificationsListener's forwarder: `{id, name, type, message,
+    /// form, time, ...}`).
+    pub fn emit_notification(&mut self, data: Llsd) {
+        if !self.forwarding_notifications() {
+            return;
+        }
+        let Some(pump) = self.notify_pump.clone() else {
+            return;
+        };
+        if !self.link.send(leap::Message { pump, data }) {
             self.events_lost = true;
         }
     }

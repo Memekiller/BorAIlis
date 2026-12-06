@@ -205,7 +205,10 @@ impl App {
             Op::SettingSet { key, value } => self.borailis_setting_set(&key, value),
             // nothing is forwarded yet (notifications are a later phase);
             // the daemon's connect-time request is taken
-            Op::NotificationsForward => Llsd::new_map(),
+            // taken by the bridge itself (borailis_bridge::Bridge::admit)
+            Op::NotificationsForward { .. } => Llsd::new_map(),
+            Op::NotificationRespond { id, response } => self.borailis_respond(&id, Some(&response)),
+            Op::NotificationCancel { id } => self.borailis_respond(&id, None),
             Op::PostStartupState => {
                 self.agent_bridge.state_posted = None;
                 self.borailis_post_state();
@@ -358,6 +361,38 @@ impl App {
                     .collect();
                 let mut m = Llsd::new_map();
                 m.insert("result", Llsd::Array(list));
+                m
+            }
+            Op::FollowPilot { leader } => {
+                // Aurora's follow (the avatar menu's Follow): its distance
+                // setting, and recovery through a teleport when the leader
+                // is lost
+                self.travel_to_avatar(leader, true);
+                if self.autopilot.as_ref().is_some_and(|p| p.leader == Some(leader)) {
+                    Llsd::new_map()
+                } else {
+                    error("can't follow that avatar from here (not in view, or the avatar is sitting)")
+                }
+            }
+            Op::GetAutoPilot => {
+                let mut m = Llsd::new_map();
+                m.insert("enabled", self.autopilot.is_some());
+                if let Some(p) = &self.autopilot {
+                    if let Some(g) = self.world.agent_global() {
+                        let me = self.world.agent.position;
+                        m.insert(
+                            "target_global",
+                            Llsd::Array(vec![
+                                Llsd::Real(g.x - me.x as f64 + p.target.x as f64),
+                                Llsd::Real(g.y - me.y as f64 + p.target.y as f64),
+                                Llsd::Real(p.target.z as f64),
+                            ]),
+                        );
+                    }
+                    if let Some(leader) = p.leader {
+                        m.insert("leader_id", leader);
+                    }
+                }
                 m
             }
             Op::StopAutoPilot => {

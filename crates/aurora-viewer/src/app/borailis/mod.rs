@@ -12,6 +12,7 @@
 //! never run a viewer command.
 
 mod dispatch;
+mod notify;
 mod observe;
 mod optics;
 
@@ -93,6 +94,11 @@ pub(crate) struct AgentBridge {
     /// A `face` being turned to with the turn keys: the yaw, and when to
     /// give up.
     face_target: Option<(f32, Instant)>,
+    /// The notifications already forwarded.
+    notified: std::collections::HashSet<u64>,
+    /// The autopilot under way last frame: its target and leader, for the
+    /// LLAutopilot event when it ends.
+    pilot: Option<(glam::Vec3, Option<uuid::Uuid>)>,
 }
 
 impl Default for AgentBridge {
@@ -109,6 +115,8 @@ impl Default for AgentBridge {
             ignored: HashMap::new(),
             optics: Default::default(),
             face_target: None,
+            notified: Default::default(),
+            pilot: None,
         }
     }
 }
@@ -170,6 +178,8 @@ impl App {
         }
         self.borailis_queries();
         self.borailis_optics();
+        self.borailis_notifications();
+        self.borailis_autopilot();
         self.borailis_chat();
         let heard = std::mem::take(&mut self.agent_bridge.heard);
         if let Some(b) = self.agent_bridge.bridge.as_mut() {
@@ -272,6 +282,21 @@ impl App {
         }
         if let Some(e) = ended {
             self.borailis_move_ended(e);
+        }
+    }
+}
+
+impl App {
+    /// The autopilot's end (a walk there, or a follow stopped), as
+    /// LLAgentListener posts it on LLAutopilot: `{success}`.
+    fn borailis_autopilot(&mut self) {
+        let now = self.autopilot.as_ref().map(|p| (p.target, p.leader));
+        let was = std::mem::replace(&mut self.agent_bridge.pilot, now);
+        if let (Some((target, leader)), None) = (was, now) {
+            let success = leader.is_some() || self.world.agent.position.distance(target) < 3.0;
+            if let Some(b) = self.agent_bridge.bridge.as_mut() {
+                b.emit(Event::Autopilot { success });
+            }
         }
     }
 }
