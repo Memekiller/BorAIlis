@@ -576,6 +576,9 @@ impl App {
             }
             let mut attached_to = None;
             let mut attach_point = 0u8;
+            // a worn object's position is relative to its attachment point:
+            // it is reported where its wearer stands
+            let mut wearer_at = None;
             if o.parent_id != 0 {
                 let parent = self
                     .world
@@ -588,6 +591,11 @@ impl App {
                 match parent {
                     Some(p) if p.pcode == PCODE_AVATAR && attachments => {
                         attached_to = Some(p.full_id);
+                        wearer_at = Some(if p.full_id == self.world.agent_id {
+                            self.world.agent.position
+                        } else {
+                            p.position
+                        });
                         // ATTACHMENT_ID_FROM_STATE
                         attach_point = ((o.state & 0xF0) >> 4) | ((o.state & 0x0F) << 4);
                     }
@@ -597,7 +605,12 @@ impl App {
             let Some(offset) = self.world.region_offset(o.key.region) else {
                 continue;
             };
-            let pos = o.position + offset;
+            let pos = match wearer_at {
+                // our own position is already in the main region's frame
+                Some(at) if attached_to == Some(self.world.agent_id) => at,
+                Some(at) => at + offset,
+                None => o.position + offset,
+            };
             let (prims, seated) = children.get(&(o.key.region, o.key.local_id)).copied().unwrap_or_default();
             let shape = if o.volume.is_mesh() {
                 "mesh"
