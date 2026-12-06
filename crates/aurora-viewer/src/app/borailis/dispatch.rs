@@ -364,13 +364,13 @@ impl App {
                 self.stop_autopilot(true);
                 Llsd::new_map()
             }
-            Op::Quit { force } => {
+            Op::Quit { force: _ } => {
                 self.borailis_answer(&ticket, Llsd::new_map());
-                if force {
-                    self.confirm_exit(crate::ui::exit::Action::Quit);
-                } else {
-                    self.request_exit();
-                }
+                // requestQuit and forceQuit alike: the viewer's own quit (log
+                // out, save, close), with no prompt. The exit prompt waits for
+                // a person, and Ibasho's `down` stops its daemon right after
+                // asking: an avatar left at the prompt stays logged in.
+                self.confirm_exit(crate::ui::exit::Action::Quit);
                 return;
             }
         };
