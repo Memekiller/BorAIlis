@@ -22,6 +22,7 @@ pub mod ops;
 pub mod policy;
 pub mod registry;
 pub mod request;
+pub mod sandbox;
 pub mod settings;
 
 pub use aurora_llsd::Llsd;
@@ -73,6 +74,8 @@ impl Bridge {
         paths: Paths,
         make: impl FnOnce(leap::Message) -> std::io::Result<Link>,
     ) -> std::io::Result<Bridge> {
+        // the sandbox's own folder for pictures, so a path in it can be checked
+        let _ = std::fs::create_dir_all(paths.agent.join("shots"));
         let command = CommandPump::new();
         // our reply pump: what the child answers and listens on
         let hello = leap::Message {
@@ -176,6 +179,21 @@ impl Bridge {
             self.refuse(&req.ticket, r);
             return None;
         }
+        let op = match op {
+            Op::Snapshot { path, ui } => match sandbox::picture_target(&path, &self.paths.shots_dirs(&self.settings)) {
+                Ok(path) => Op::Snapshot { path, ui },
+                Err(reason) => {
+                    let r = Refusal {
+                        rule: Rule::Files,
+                        what: format!("{} {}", req.pump, req.op),
+                        reason,
+                    };
+                    self.refuse(&req.ticket, r);
+                    return None;
+                }
+            },
+            op => op,
+        };
         if policy::counts_as_message(&op) && !self.state.messages.allows(unix_now(), self.settings.max_messages_per_day) {
             let r = Refusal {
                 rule: Rule::Messages,

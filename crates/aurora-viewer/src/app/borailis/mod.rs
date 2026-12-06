@@ -13,6 +13,7 @@
 
 mod dispatch;
 mod observe;
+mod optics;
 
 use super::App;
 use borailis_bridge::Bridge;
@@ -87,6 +88,8 @@ pub(crate) struct AgentBridge {
     heard: Vec<Event>,
     /// Settings Ibasho's daemon sets that BorAIlis takes without effect.
     ignored: HashMap<String, borailis_bridge::Llsd>,
+    /// The agent's pictures waiting or under way.
+    optics: optics::Optics,
 }
 
 impl Default for AgentBridge {
@@ -101,6 +104,7 @@ impl Default for AgentBridge {
             state_posted: None,
             heard: Vec::new(),
             ignored: HashMap::new(),
+            optics: Default::default(),
         }
     }
 }
@@ -148,6 +152,7 @@ impl App {
             self.agent_bridge.bridge = None;
             self.agent_bridge.mover.active = None;
             self.agent_bridge.queries.clear();
+            self.agent_bridge.optics.clear();
             return;
         }
         self.borailis_post_state();
@@ -160,6 +165,7 @@ impl App {
             self.borailis_dispatch(i);
         }
         self.borailis_queries();
+        self.borailis_optics();
         self.borailis_chat();
         let heard = std::mem::take(&mut self.agent_bridge.heard);
         if let Some(b) = self.agent_bridge.bridge.as_mut() {

@@ -265,6 +265,11 @@ impl App {
                     Llsd::new_map()
                 }
             }
+            Op::Snapshot { path, ui } => {
+                // answered once the picture is written (optics.rs)
+                self.agent_bridge.optics.ask(ticket, path, ui);
+                return;
+            }
             Op::StopAutoPilot => {
                 self.stop_autopilot(true);
                 Llsd::new_map()

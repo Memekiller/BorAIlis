@@ -121,6 +121,12 @@ pub enum Op {
         allow_flying: bool,
     },
     StopAutoPilot,
+    /// LLViewerWindow saveSnapshot: the window (`ui`) or the world alone,
+    /// written at `path` (checked against the sandbox before it is carried out).
+    Snapshot {
+        path: std::path::PathBuf,
+        ui: bool,
+    },
 }
 
 /// Longest text an op takes: an IM or chat line is split by the viewer at
@@ -164,6 +170,7 @@ pub fn parse(pump: &str, op: &str, a: &Llsd) -> Option<ArgResult<Op>> {
         ("LLAgent", "getGroups") => Ok(Op::GetGroups),
         ("LLAgent", "startAutoPilot") => autopilot(a),
         ("LLAgent", "stopAutoPilot") => Ok(Op::StopAutoPilot),
+        ("LLViewerWindow", "saveSnapshot") => snapshot(a),
         _ => return None,
     })
 }
@@ -268,6 +275,20 @@ fn autopilot(a: &Llsd) -> ArgResult<Op> {
         target,
         stop_distance: num_or(a, "stop_distance", 0.0, 0.0, 256.0)?,
         allow_flying: flag(a, "allow_flying", true)?,
+    })
+}
+
+fn snapshot(a: &Llsd) -> ArgResult<Op> {
+    let path = std::path::PathBuf::from(text(a, "filename", 1024)?);
+    // DEPTH (and anything else) stops the Second Life viewer; only a picture here
+    match a.get("type") {
+        Llsd::Undef => {}
+        Llsd::String(t) if t == "COLOR" => {}
+        _ => return Err("type must be COLOR".into()),
+    }
+    Ok(Op::Snapshot {
+        path,
+        ui: flag(a, "showui", true)?,
     })
 }
 

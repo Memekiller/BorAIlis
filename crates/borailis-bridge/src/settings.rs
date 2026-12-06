@@ -27,6 +27,9 @@ pub struct BridgeSettings {
     pub allow_land_buy: bool,
     /// The real mouse and keyboard don't reach the viewer (a saved toggle).
     pub spectator: bool,
+    /// The folders the agent's pictures may be written to (the sandbox):
+    /// empty = BorAIlis's own `agent/shots`. Only the person sets them.
+    pub shots_dirs: Vec<PathBuf>,
 }
 
 impl Default for BridgeSettings {
@@ -38,6 +41,7 @@ impl Default for BridgeSettings {
             allow_currency_buy: false,
             allow_land_buy: false,
             spectator: false,
+            shots_dirs: Vec::new(),
         }
     }
 }
@@ -61,6 +65,15 @@ pub struct Paths {
 impl Paths {
     /// `BORAILIS_HOME` (tests, demos): every file under that folder
     /// instead, so a test run never touches the person's own settings.
+    /// The sandbox's folders for pictures: the person's, else our own.
+    pub fn shots_dirs(&self, settings: &BridgeSettings) -> Vec<PathBuf> {
+        if settings.shots_dirs.is_empty() {
+            vec![self.agent.join("shots")]
+        } else {
+            settings.shots_dirs.clone()
+        }
+    }
+
     pub fn system() -> Option<Paths> {
         if let Some(home) = std::env::var_os("BORAILIS_HOME").filter(|h| !h.is_empty()) {
             let home = PathBuf::from(home);

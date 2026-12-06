@@ -38,6 +38,8 @@ pub enum Rule {
     Messages,
     /// A setting the bridge may not read or change, or not that way.
     Settings,
+    /// A file outside the sandbox.
+    Files,
 }
 
 impl Rule {
@@ -48,6 +50,7 @@ impl Rule {
             Rule::Gate => "gate",
             Rule::Messages => "messages",
             Rule::Settings => "settings",
+            Rule::Files => "files",
         }
     }
 }

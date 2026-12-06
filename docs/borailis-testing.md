@@ -13,7 +13,10 @@ BorAIlis's configuration folder (`~/.config/borailis/` on Linux,
 
 Other keys (all optional): `scripted_agent_confirmed` (needed on Linden Lab
 grids), `max_messages_per_day` (3000), `allow_currency_buy`,
-`allow_land_buy`, `spectator`. A Preferences page for them is a later phase.
+`allow_land_buy`, `spectator`, and `shots_dirs`: the folders the agent's
+pictures may be written to (the sandbox; default BorAIlis's own
+`agent/shots`). For Ibasho, name its pictures folder there,
+`~/Ibasho/data/shots` by default. A Preferences page for them is a later phase.
 
 `BORAILIS_HOME=<folder>` puts every bridge file under that folder instead
 (`config/agent-bridge.json`, `data/agent-bridge-state.json`, `data/agent/`),
@@ -98,9 +101,10 @@ logins, apart from Aurora's, so the first time it has none. Once in world,
 `ibasho status` names the avatar, and the `ibasho` commands drive it:
 `look`, `say`, `im`, `walk`, `sit`, `stand`, `touch`, `friends`, `ims`.
 
-Not usable yet with BorAIlis: `ibasho up`, `login` and `selfcheck` (they
-need the Second Life viewer's saved-login file and auto-login, and the
-build ops); pictures (`shot`, the one in `look`); notifications (answering
+Pictures (`ibasho shot`, the one in `look`) work once `shots_dirs` names
+Ibasho's pictures folder. Not usable yet with BorAIlis: `ibasho up`, `login`
+and `selfcheck` (they need the Second Life viewer's saved-login file and
+auto-login, and the build ops); notifications (answering
 dialogs, offers, teleport requests); money, build and inventory ops.
 
 What the grid shows that the demo can't: object names and owners in

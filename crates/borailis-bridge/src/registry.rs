@@ -180,6 +180,15 @@ pub const APIS: &[Api] = &[
         ],
     },
     Api {
+        name: "LLViewerWindow",
+        desc: "Pictures of what the window shows, into the agent's sandbox",
+        ops: &[(
+            "saveSnapshot",
+            "saveSnapshot {filename, showui?, type=COLOR}: filename directly in a folder of agent-bridge.json's shots_dirs",
+            true,
+        )],
+    },
+    Api {
         name: "LLAppViewer",
         desc: "Quitting the viewer",
         ops: &[("requestQuit", "requestQuit", true), ("forceQuit", "forceQuit", true)],
