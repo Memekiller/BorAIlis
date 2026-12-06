@@ -310,7 +310,35 @@ fn send_chat(a: &Llsd) -> ArgResult<Op> {
         },
         _ => return Err("type must be normal, whisper or shout".into()),
     };
+    // a "/N text" or "/-N text" line on channel 0 goes to channel N, as the
+    // chat bar sends it (FSNearbyChat::stripChannelNumber, which Aurora's
+    // ui::chat::parse_channel ports): Ibasho's daemon sends a negative
+    // channel that way. Only the channel prefix: nothing else of the chat
+    // bar (its commands, gestures) applies to the agent's lines.
+    let (channel, message) = if channel == 0 {
+        channel_prefix(&message)
+    } else {
+        (channel, message)
+    };
+    if channel == 0 && message.trim().is_empty() {
+        return Err("message is empty".into());
+    }
     Ok(Op::SendChat { message, channel, kind })
+}
+
+/// "/5 text", "/5text", "/-4242 ping": (channel, text); anything else is
+/// channel 0 as it is.
+fn channel_prefix(text: &str) -> (i32, String) {
+    if let Some(rest) = text.strip_prefix('/') {
+        let sign = usize::from(rest.starts_with('-'));
+        let digits = rest[sign..].chars().take_while(char::is_ascii_digit).count();
+        if digits > 0
+            && let Ok(ch) = rest[..sign + digits].parse::<i32>()
+        {
+            return (ch, rest[sign + digits..].trim_start().to_owned());
+        }
+    }
+    (0, text.to_owned())
 }
 
 fn setting_key(a: &Llsd) -> ArgResult<String> {

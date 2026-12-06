@@ -181,3 +181,19 @@ fn names_and_autopilot() {
     let nan = vec![Llsd::Real(1.0), Llsd::Real(f64::NAN), Llsd::Real(1.0)];
     err("LLAgent", "startAutoPilot", llsd_map! { "target_global" => nan });
 }
+
+#[test]
+fn a_channel_prefix_on_channel_0_picks_the_channel() {
+    let chat = |m: &str| ok("LLChatBar", "sendChat", llsd_map! { "message" => m });
+    assert!(matches!(chat("/-7741 list"), Op::SendChat { channel: -7741, ref message, .. } if message == "list"));
+    assert!(matches!(chat("/5hello"), Op::SendChat { channel: 5, ref message, .. } if message == "hello"));
+    // not a prefix: said as it is
+    assert!(matches!(chat("/me waves"), Op::SendChat { channel: 0, ref message, .. } if message == "/me waves"));
+    assert!(matches!(chat("/99999999999 x"), Op::SendChat { channel: 0, .. }));
+    // on another channel the text is left alone
+    assert!(matches!(
+        ok("LLChatBar", "sendChat", llsd_map! { "message" => "/5 x", "channel" => 3 }),
+        Op::SendChat { channel: 3, .. }
+    ));
+    err("LLChatBar", "sendChat", llsd_map! { "message" => "/0 " });
+}
