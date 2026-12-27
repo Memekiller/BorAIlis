@@ -305,6 +305,16 @@ fn from_pid_file(path: &Path, started: impl Fn(u32) -> Option<f64>) -> bool {
     read().unwrap_or(false)
 }
 
+/// The context window Claude Code last reported for the model in use, by its
+/// full name ("claude-sonnet-5") for the config's short one ("sonnet"): the
+/// keeper counts in it, not in its assumed default.
+fn known_window(state: &Value, model: &str) -> Option<i64> {
+    let known = state.get("windows")?.as_object()?;
+    let sizes = known.iter().filter(|(name, _)| name.contains(model.trim()));
+    // several (or no model named): the largest, whose share costs the most
+    sizes.filter_map(|(_, w)| w.as_i64()).filter(|w| *w > 0).max()
+}
+
 impl Ibasho {
     /// Read everything the panel shows. `started` says when the process of
     /// an id started (epoch seconds), None when there is none.
@@ -317,8 +327,8 @@ impl Ibasho {
         if !self.python().exists() {
             return Err(Problem::NoPython);
         }
-        let config = config::read(&text).map_err(Problem::Unreadable)?;
-        let data = self.home.join(config.data_dir.as_deref().unwrap_or("data"));
+        let mut config = config::read(&text).map_err(Problem::Unreadable)?;
+        let data = self.data(&config);
         let agent_folder = match config.agent_folder.as_deref() {
             Some(f) => match (f.strip_prefix("~/"), directories::UserDirs::new()) {
                 (Some(rest), Some(u)) => u.home_dir().join(rest),
@@ -331,6 +341,9 @@ impl Ibasho {
         let t = now.timestamp_millis() as f64 / 1000.0;
         let status = json(&keeper_dir.join("status.json"));
         let state = json(&keeper_dir.join("state.json"));
+        if let Some(w) = known_window(&state, &config.keeper.model) {
+            config.context_window = w;
+        }
         let keeper = num(&status, "t").is_some_and(|s| t - s < FRESH_S)
             && status
                 .get("keeper_pid")
@@ -431,6 +444,16 @@ mod tests {
             phase(&json!({"why": "cap"}), &json!({"nap_until": 900.0}), true, true, now),
             Phase::Waiting { next: None, .. }
         ));
+    }
+
+    #[test]
+    fn the_window_is_the_one_reported_for_the_model() {
+        let state = json!({"windows": {"claude-sonnet-5": 1_000_000, "claude-haiku-5-5": 200_000}});
+        assert_eq!(known_window(&state, "sonnet"), Some(1_000_000));
+        assert_eq!(known_window(&state, "haiku"), Some(200_000));
+        assert_eq!(known_window(&state, ""), Some(1_000_000));
+        assert_eq!(known_window(&state, "opus"), None);
+        assert_eq!(known_window(&Value::Null, "opus"), None);
     }
 
     #[test]

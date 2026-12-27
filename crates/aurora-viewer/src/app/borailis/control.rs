@@ -31,6 +31,7 @@ pub(super) enum Task {
     Resume,
     Note,
     Save,
+    Login(bool),
 }
 
 struct Started {
@@ -43,6 +44,7 @@ struct Started {
 enum Report {
     Status(PathBuf, Box<Result<Snapshot, Problem>>),
     Started(Result<Started, String>),
+    Sidecar(Result<Option<Sidecar>, String>),
     Done(Task, Result<(), String>),
 }
 
@@ -58,7 +60,7 @@ pub(crate) struct Control {
     rx: Receiver<Report>,
     paths: Option<Paths>,
     /// The bridge's settings as saved, read when the panel first opens.
-    settings: Option<BridgeSettings>,
+    pub(super) settings: Option<BridgeSettings>,
     status: Option<Result<Snapshot, Problem>>,
     reading: bool,
     read_at: Option<Instant>,
@@ -69,6 +71,8 @@ pub(crate) struct Control {
     stopping: bool,
     error: Option<String>,
     sidecar: Option<Sidecar>,
+    /// Ibasho opened this window for a robot: its sidecar is to be started.
+    pub(super) sidecar_due: bool,
     demo: Vec<String>,
 }
 
@@ -93,6 +97,7 @@ impl Default for Control {
             stopping: false,
             error: None,
             sidecar: None,
+            sidecar_due: false,
             demo: Vec::new(),
         }
     }
@@ -122,22 +127,43 @@ fn sidecar_elsewhere() -> bool {
         .any(|p| p.cmd().iter().any(|a| Path::new(a).file_name().is_some_and(|f| f == SIDECAR_NAME)))
 }
 
+/// The robot's sidecar, unless one runs already.
+fn start_sidecar(ibasho: &Ibasho, dir: Option<PathBuf>) -> Result<Option<Sidecar>, String> {
+    dir.filter(|_| !sidecar_elsewhere()).map(|d| ibasho.sidecar(&d)).transpose()
+}
+
+/// The pictures and upload copies of the install the person chose: the two
+/// folders its daemon uses.
+pub(super) fn add_install_folders(s: &mut BridgeSettings) {
+    let Some((i, config)) = Ibasho::at(s.ibasho_home.as_deref()).and_then(|i| i.read_config().ok().map(|c| (i, c))) else {
+        return;
+    };
+    let data = i.data(&config);
+    for (dirs, dir) in [
+        (&mut s.shots_dirs, data.join("shots")),
+        (&mut s.upload_dirs, data.join("state").join("uploads")),
+    ] {
+        if !dirs.contains(&dir) {
+            dirs.push(dir);
+        }
+    }
+}
+
 fn start(ibasho: &Ibasho, sidecar_dir: Option<PathBuf>) -> Result<Started, String> {
     let link = ibasho.start_daemon()?;
-    let (sidecar, warning) = match sidecar_dir.filter(|_| !sidecar_elsewhere()).map(|d| ibasho.sidecar(&d)) {
-        Some(Ok(s)) => (Some(s), None),
-        Some(Err(e)) => (None, Some(e)),
-        None => (None, None),
+    let (sidecar, warning) = match start_sidecar(ibasho, sidecar_dir) {
+        Ok(s) => (s, None),
+        Err(e) => (None, Some(e)),
     };
     Ok(Started { link, sidecar, warning })
 }
 
 impl Control {
-    fn ibasho(&self) -> Option<Ibasho> {
+    pub(super) fn ibasho(&self) -> Option<Ibasho> {
         Ibasho::at(self.settings.as_ref().and_then(|s| s.ibasho_home.as_deref()))
     }
 
-    fn load(&mut self) {
+    pub(super) fn load(&mut self) {
         if self.settings.is_none() {
             self.paths = Paths::system();
             self.settings = Some(self.paths.as_ref().map(|p| settings::load(&p.settings)).unwrap_or_default());
@@ -172,16 +198,20 @@ impl Control {
         };
         self.busy = Some(Task::Daemon);
         self.error = None;
+        let dir = self.sidecar_dir();
+        self.spawn(Box::new(move || Report::Started(start(&i, dir))));
+    }
+
+    /// Where the sidecar is written, when this agent needs one and has none
+    /// of ours: beside the bridge's state, outside the agent's sandbox.
+    fn sidecar_dir(&mut self) -> Option<PathBuf> {
         let robot = matches!(&self.status, Some(Ok(s)) if s.body.is_some());
         let mine = self.sidecar.as_mut().is_some_and(Sidecar::running);
-        // beside the bridge's state, outside the agent's sandbox
-        let dir = self
-            .paths
+        self.paths
             .as_ref()
             .and_then(|p| p.state.parent())
             .filter(|_| robot && !mine)
-            .map(Path::to_path_buf);
-        self.spawn(Box::new(move || Report::Started(start(&i, dir))));
+            .map(Path::to_path_buf)
     }
 
     fn read(&mut self) {
@@ -244,8 +274,14 @@ impl App {
             self.borailis_report(report);
         }
         let c = &mut self.agent_bridge.control;
-        if c.open || c.mind_open || c.waiting_login || c.stopping {
+        if c.open || c.mind_open || c.waiting_login || c.stopping || c.sidecar_due {
             c.read();
+        }
+        if c.sidecar_due && c.status.is_some() {
+            c.sidecar_due = false;
+            if let (Some(i), Some(dir)) = (c.ibasho(), c.sidecar_dir()) {
+                c.spawn(Box::new(move || Report::Sidecar(start_sidecar(&i, Some(dir)))));
+            }
         }
         // the keeper logs the avatar out as it ends; when it couldn't (it
         // never saw the avatar in world), the avatar isn't left standing
@@ -279,6 +315,11 @@ impl App {
                     Err(e) => c.error = Some(e),
                 }
             }
+            Report::Sidecar(Ok(s)) => c.sidecar = s.or(c.sidecar.take()),
+            Report::Sidecar(Err(e)) => {
+                log::warn!("agent bridge: the robot's sidecar didn't start: {e}");
+                c.error = Some(e);
+            }
             Report::Done(task, result) => {
                 c.busy = None;
                 c.read_at = None;
@@ -300,6 +341,10 @@ impl App {
                     }
                     (Task::Note, Ok(())) => c.panel.note.clear(),
                     (Task::Save, Ok(())) => c.panel.saved(),
+                    (Task::Login(on), Ok(())) => self.borailis_change_settings(move |s| {
+                        s.auto_login = on;
+                        s.login_held = false;
+                    }),
                     _ => {}
                 }
             }
@@ -313,18 +358,7 @@ impl App {
             let (Some(paths), Some(mut s)) = (c.paths.clone(), c.settings.clone()) else {
                 return;
             };
-            // the pictures and upload copies of the install the person
-            // chose: the two folders its daemon uses
-            if let Some(Ok(snap)) = &c.status {
-                for (dirs, dir) in [
-                    (&mut s.shots_dirs, snap.data.join("shots")),
-                    (&mut s.upload_dirs, snap.data.join("state").join("uploads")),
-                ] {
-                    if !dirs.contains(&dir) {
-                        dirs.push(dir);
-                    }
-                }
-            }
+            add_install_folders(&mut s);
             let state: BridgeState = settings::load(&paths.state);
             match Bridge::start_command(link.command(), s, state, paths) {
                 Ok(b) => {
@@ -465,12 +499,28 @@ impl App {
                 c.error = None;
                 self.borailis_change_settings(move |s| s.ibasho_home = home.clone());
             }
+            // on: Ibasho must be able to open this window first; off: the
+            // setting goes first, whatever becomes of Ibasho's side
+            Action::Set(Switch::Login, on) => {
+                if !on {
+                    self.borailis_change_settings(|s| s.auto_login = false);
+                }
+                self.agent_bridge.control.run(Task::Login(on), move |i| {
+                    if on {
+                        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+                        i.use_viewer(&exe)
+                    } else {
+                        i.forget_viewer_login()
+                    }
+                });
+            }
             Action::Set(switch, on) => {
                 self.borailis_change_settings(move |s| match switch {
                     Switch::Enabled => s.enabled = on,
                     Switch::Scripted => s.scripted_agent_confirmed = on,
                     Switch::Currency => s.allow_currency_buy = on,
                     Switch::Land => s.allow_land_buy = on,
+                    Switch::Login => {}
                 });
                 if switch == Switch::Enabled && !on {
                     self.borailis_disconnect();
@@ -486,8 +536,9 @@ impl App {
 
     /// Change the bridge's settings: the file, read again so nothing
     /// written since is lost, the panel's copy and the link's.
-    fn borailis_change_settings(&mut self, change: impl Fn(&mut BridgeSettings)) {
+    pub(super) fn borailis_change_settings(&mut self, change: impl Fn(&mut BridgeSettings)) {
         let c = &mut self.agent_bridge.control;
+        c.load();
         let Some(paths) = &c.paths else {
             return;
         };
@@ -507,7 +558,8 @@ impl App {
     /// `AURORA_DEMO_BORAILIS_PANEL=<step>[,<step>…]`: open the panel in demo
     /// mode, then press Start (`start`), send a note (`note`), save a daily
     /// limit (`save`) or press Stop (`stop`), each once the one before is
-    /// done; `bottom` scrolls to its end, `mind` and `journal` open the
+    /// done; `login` allows the agent's own login, `refused` has the grid
+    /// refuse one for want of a code, `bottom` scrolls to its end, `mind` and `journal` open the
     /// window on its thoughts.
     fn borailis_panel_demo(&mut self, ctx: &egui::Context) -> Option<Action> {
         if !self.demo {
@@ -534,6 +586,23 @@ impl App {
             "journal" => {
                 c.mind.tab = 1;
                 Some(Action::Mind)
+            }
+            "login" => Some(Action::Set(Switch::Login, true)),
+            "refused" => {
+                let refusal = aurora_net::NetEvent::LoginFailed {
+                    error: "a demo refusal".into(),
+                    mfa_required: true,
+                    tos_required: false,
+                    critical_required: false,
+                    bad_credentials: false,
+                    previous_session: false,
+                    next_server: None,
+                    unencrypted_server: None,
+                };
+                // the demo's events don't pass by receive_event
+                self.agent_bridge.observe(&self.world, &refusal);
+                self.on_app_event(refusal);
+                None
             }
             "start" => Some(Action::Start),
             // once the keeper reports

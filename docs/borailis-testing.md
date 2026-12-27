@@ -49,9 +49,24 @@ folder. It writes there only through Ibasho's commands, and the five
 `app/borailis/{control,panel}.rs` (the viewer's). Nothing in it can be
 reached by an op: the agent can't start programs or raise its limits.
 
+### The agent's own login
+
+`auto_login` in `agent-bridge.json` ("may open this viewer and log in by
+itself" in the panel, off by default) lets `ibasho up` work: turning it on
+names this BorAIlis in Ibasho's `viewer.path`, and leaves a note where Ibasho
+looks for a saved login. Outside Windows, Ibasho starts only a program in a
+folder named `bin`, as in the Linux package; on macOS it can't start the app
+yet. The window Ibasho opens (`--autologin`) logs in the config's
+`agent.name` on its grid, no other account, and only with a password the
+person had BorAIlis remember. It tries once per window, and not while another
+BorAIlis is open. When the grid wants the person (password, code, terms),
+`login_held` stops every later try until they have logged that avatar in by
+hand. `ibasho up` gets the reason from the viewer's output.
+
 In demo mode, `AURORA_DEMO_BORAILIS_PANEL=<step>[,<step>…]` opens it and
 presses its buttons in turn: `start`, `note`, `save` (a $3.30 daily limit),
-`stop`, `stop-now`, `bottom` to scroll to its end, or `open` for the window alone. Use a scratch Ibasho
+`login` (the agent's own login), `refused` (a login refused for want of a
+code), `stop`, `stop-now`, `bottom` to scroll to its end, or `open` for the window alone. Use a scratch Ibasho
 folder (`agent.name = "Aurora Demo"`, a non-Linden grid with a
 `login_uri`, its own ports) and a `keeper.claude` that stands in for Claude
 Code: the real one costs money.

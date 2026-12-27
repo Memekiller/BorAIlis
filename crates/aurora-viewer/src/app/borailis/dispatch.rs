@@ -30,7 +30,13 @@ use std::time::{Duration, Instant};
 use uuid::Uuid;
 
 /// LLStartUp's states the daemon may ask about (getStateTable).
-const STATES: &[&str] = &["STATE_LOGIN_WAIT", "STATE_PRECACHE", "STATE_STARTED"];
+const STATES: &[&str] = &[
+    "STATE_LOGIN_SHOW",
+    "STATE_LOGIN_WAIT",
+    "STATE_LOGIN_AUTH_INIT",
+    "STATE_PRECACHE",
+    "STATE_STARTED",
+];
 
 impl App {
     pub(super) fn borailis_answer(&mut self, ticket: &Ticket, body: Llsd) {

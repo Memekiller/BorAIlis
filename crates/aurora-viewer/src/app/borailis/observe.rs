@@ -36,6 +36,7 @@ impl AgentBridge {
     /// One network event, before the world applies it (the receive_event
     /// hook). Only cheap copies of the few events the bridge reports.
     pub(crate) fn observe(&mut self, world: &World, ev: &NetEvent) {
+        self.observe_login(ev);
         if self.bridge.is_none() {
             return;
         }

@@ -2,7 +2,7 @@
 //! config.toml. Values are replaced in place: the file's comments, order
 //! and other settings stay as the person left them.
 
-use toml_edit::{DocumentMut, Item, Table, Value};
+use toml_edit::{DocumentMut, Item, Table, TableLike, Value};
 
 /// The panel's settings, with Ibasho's defaults (keeper/settings.py).
 #[derive(Debug, Clone, PartialEq)]
@@ -42,6 +42,8 @@ pub struct Config {
     pub keeper: KeeperEdit,
     pub hard_handoff_at: f64,
     pub context_window: i64,
+    /// The viewer's own folder, where Ibasho looks for a saved login.
+    pub viewer_dir: Option<String>,
 }
 
 fn number(item: Option<&Item>, default: f64) -> f64 {
@@ -91,7 +93,40 @@ pub fn read(toml: &str) -> Result<Config, String> {
             .and_then(Item::as_integer)
             .filter(|w| *w > 0)
             .unwrap_or(200_000),
+        viewer_dir: text(get("viewer", "user_dir")),
     })
+}
+
+/// The hard limit that goes with a handoff at `share`: a session in one long
+/// turn doesn't hear it is asked for, and is closed there instead.
+fn hard_limit(share: f64) -> f64 {
+    (share * 1.6).min(0.93)
+}
+
+/// `toml` with the viewer Ibasho starts changed.
+pub fn with_viewer(toml: &str, exe: &str) -> Result<String, String> {
+    let mut doc: DocumentMut = toml.parse().map_err(|e| format!("config.toml: {e}"))?;
+    let viewer = doc
+        .entry("viewer")
+        .or_insert_with(|| Item::Table(Table::new()))
+        .as_table_like_mut()
+        .ok_or("config.toml: [viewer] is not a table")?;
+    put(viewer, "path", exe.into());
+    Ok(doc.to_string())
+}
+
+/// Set a value; the old one's spacing and the comment after it stay.
+fn put(table: &mut dyn TableLike, key: &str, value: Value) {
+    match table.get_mut(key).and_then(Item::as_value_mut) {
+        Some(old) => {
+            let decor = old.decor().clone();
+            *old = value;
+            *old.decor_mut() = decor;
+        }
+        None => {
+            table.insert(key, Item::Value(value));
+        }
+    }
 }
 
 /// `toml` with the settings that differ from it changed.
@@ -103,19 +138,7 @@ pub fn edited(toml: &str, edit: &KeeperEdit) -> Result<String, String> {
         .or_insert_with(|| Item::Table(Table::new()))
         .as_table_like_mut()
         .ok_or("config.toml: [keeper] is not a table")?;
-    let mut set = |key: &str, value: Value| {
-        // the old value's spacing and the comment after it stay
-        match keeper.get_mut(key).and_then(Item::as_value_mut) {
-            Some(old) => {
-                let decor = old.decor().clone();
-                *old = value;
-                *old.decor_mut() = decor;
-            }
-            None => {
-                keeper.insert(key, Item::Value(value));
-            }
-        }
-    };
+    let mut set = |key: &str, value: Value| put(keeper, key, value);
     // two decimals: what the panel shows is what is written
     let round = |v: f64| (v.max(0.0) * 100.0).round() / 100.0;
     if now.model != edit.model.trim() {
@@ -131,6 +154,9 @@ pub fn edited(toml: &str, edit: &KeeperEdit) -> Result<String, String> {
         }
         if (old - new).abs() > 1e-6 {
             set(key, round(new).into());
+            if key == "handoff_at" {
+                set("hard_handoff_at", round(hard_limit(new)).into());
+            }
         }
     }
     if now.sessions_per_day != edit.sessions_per_day {
@@ -187,8 +213,25 @@ enabled = false   # last
             .replace("30.0        #", "3.3        #")
             .replace("model = \"\"                #", "model = \"sonnet\"                #");
         let (head, tail) = expected.split_once("\n[tools]").expect("tools");
-        assert_eq!(new, format!("{head}handoff_at = 0.6\n\n[tools]{tail}"));
+        assert_eq!(new, format!("{head}handoff_at = 0.6\nhard_handoff_at = 0.93\n\n[tools]{tail}"));
         assert_eq!(read(&new).expect("again").keeper, k);
+    }
+
+    #[test]
+    fn an_early_handoff_brings_the_hard_limit_with_it() {
+        let mut k = read(TOML).expect("toml").keeper;
+        k.handoff_at = 0.12;
+        let c = read(&edited(TOML, &k).expect("edited")).expect("again");
+        assert_eq!((c.keeper.handoff_at, c.hard_handoff_at), (0.12, 0.19));
+    }
+
+    #[test]
+    fn the_viewer_is_changed_alone() {
+        let toml = "[viewer]\npath = 'old'  # the exe\nuser_dir = \"/v\"\n";
+        let new = with_viewer(toml, r"C:\a b\borailis.exe").expect("edited");
+        assert_eq!(new, toml.replace("'old'", r"'C:\a b\borailis.exe'"));
+        assert_eq!(read(&new).expect("again").viewer_dir.as_deref(), Some("/v"));
+        assert_eq!(with_viewer("", "/x").expect("new"), "[viewer]\npath = \"/x\"\n");
     }
 
     #[test]

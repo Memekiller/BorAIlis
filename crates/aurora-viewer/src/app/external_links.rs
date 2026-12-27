@@ -115,6 +115,12 @@ impl ExternalLinks {
         self.login.is_some()
     }
 
+    // BORAILIS: Ibasho's `--autologin`, as a `--login` (docs/borailis-hooks.md)
+    #[cfg(feature = "borailis")]
+    pub(super) fn ask_login(&mut self, login: crate::cli::Login) {
+        self.login = Some(login);
+    }
+
     pub(super) fn start() -> Self {
         crate::url_scheme::repair_at_start();
         ExternalLinks {

@@ -93,7 +93,7 @@ jobs:
           printf '%s\n' \
             'A modified version of Aurora Viewer, not made, endorsed or supported by the Aurora Viewer team, nor by Linden Lab.' '' \
             '- **Windows**: unpack the zip, start `borailis.exe`. It is not signed: "More info", then "Run anyway".' \
-            '- **Linux**: unpack, start `./borailis` (glibc 2.39 or later).' \
+            '- **Linux**: unpack, start `bin/borailis` (glibc 2.39 or later).' \
             '- **Mac** (Apple Silicon): unpack, open `BorAIlis.app`, then allow it in System Settings, Privacy & Security.' '' \
             'The source of these packages is `'"$name"'-source.tar.gz`. GNU GPL, version 3 or later.' > ../notes.md
           gh release create "$tag" ./* --target "$GITHUB_SHA" --title "BorAIlis $version" --notes-file ../notes.md --prerelease

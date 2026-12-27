@@ -205,12 +205,17 @@ impl Ibasho {
         self.ibasho(&["notes", "--", text]).map(drop)
     }
 
-    /// Change the keeper's settings: a copy is checked by Ibasho itself
-    /// first, and only then takes the file's place, comments kept.
+    /// Change the keeper's settings.
     pub fn save(&self, edit: &config::KeeperEdit) -> Result<(), String> {
+        self.change_config(|text| config::edited(text, edit))
+    }
+
+    /// Change config.toml: a copy is checked by Ibasho itself first, and
+    /// only then takes the file's place, comments kept.
+    fn change_config(&self, change: impl FnOnce(&str) -> Result<String, String>) -> Result<(), String> {
         let path = std::fs::canonicalize(self.config()).map_err(|e| format!("config.toml: {e}"))?;
         let text = std::fs::read_to_string(&path).map_err(|e| format!("config.toml: {e}"))?;
-        let new = config::edited(&text, edit)?;
+        let new = change(&text)?;
         // beside the file: the folders in it are relative to it
         let tmp = path.with_file_name("config.borailis.tmp.toml");
         let done = (|| {
@@ -222,6 +227,55 @@ impl Ibasho {
             let _ = std::fs::remove_file(&tmp);
         }
         done
+    }
+
+    pub fn read_config(&self) -> Result<config::Config, String> {
+        let text = std::fs::read_to_string(self.config()).map_err(|e| format!("config.toml: {e}"))?;
+        config::read(&text)
+    }
+
+    /// Ibasho's data folder.
+    pub fn data(&self, config: &config::Config) -> PathBuf {
+        self.home.join(config.data_dir.as_deref().unwrap_or("data"))
+    }
+
+    /// Let `ibasho up` open this BorAIlis (`exe`): Ibasho's settings name
+    /// it, and where Ibasho looks for the login of a viewer with a folder of
+    /// its own, a note says that BorAIlis keeps it.
+    pub fn use_viewer(&self, exe: &Path) -> Result<(), String> {
+        if !startable(exe) {
+            return Err(format!(
+                "Ibasho can't start {}: on this system the program must be in a folder named \"bin\"",
+                exe.display()
+            ));
+        }
+        let exe = exe.to_str().ok_or("the viewer's path can't be written in config.toml")?;
+        self.change_config(|text| config::with_viewer(text, exe))?;
+        match self.login_note()? {
+            Some(note) if !note.exists() => note
+                .parent()
+                .map_or(Ok(()), std::fs::create_dir_all)
+                .and_then(|()| std::fs::write(&note, LOGIN_NOTE))
+                .map_err(|e| format!("{}: {e}", note.display())),
+            _ => Ok(()),
+        }
+    }
+
+    /// The agent may no longer log itself in: Ibasho says so at once
+    /// instead of opening a window for nothing. Only our own note goes.
+    pub fn forget_viewer_login(&self) -> Result<(), String> {
+        match self.login_note()? {
+            Some(note) if std::fs::read(&note).is_ok_and(|b| b == LOGIN_NOTE.as_bytes()) => {
+                std::fs::remove_file(&note).map_err(|e| format!("{}: {e}", note.display()))
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// config.py `saved_login_file`, None when Ibasho doesn't look.
+    fn login_note(&self) -> Result<Option<PathBuf>, String> {
+        let dir = self.read_config()?.viewer_dir;
+        Ok(dir.map(|d| self.home.join(d).join("user_settings").join("bin_conf.dat")))
     }
 
     /// The Nanite Systems sidecar (the robot's battery, health and
@@ -245,6 +299,14 @@ impl Ibasho {
         // `child.stdin` stays open inside it: closing it ends the sidecar
         Ok(Sidecar(child))
     }
+}
+
+const LOGIN_NOTE: &str = "BorAIlis keeps this avatar's login in the system's credential store. This file only tells Ibasho so.\n";
+
+/// Ibasho takes a viewer on Windows as it is, elsewhere only one laid out
+/// as `<folder>/bin/<program>` (launch.py `linux_viewer`).
+fn startable(exe: &Path) -> bool {
+    exe.is_file() && (cfg!(windows) || exe.parent().and_then(Path::file_name).is_some_and(|d| d == "bin"))
 }
 
 /// Written with the permissions of `like` (the config can be private).
@@ -316,6 +378,29 @@ mod tests {
         let args: Vec<_> = c.get_args().collect();
         assert_eq!(args, ["/a folder/stub.py"]);
         assert!(c.get_envs().any(|(k, v)| k == "IBASHO_LEAP_TOKEN" && v == Some("p".as_ref())));
+    }
+
+    #[test]
+    fn the_login_note_comes_and_goes_and_a_real_file_stays() {
+        let home = std::env::temp_dir().join(format!("borailis-note-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(home.join("bin")).expect("dir");
+        std::fs::write(home.join("config.toml"), "[viewer]\nuser_dir = \"v\"\n").expect("config");
+        let i = Ibasho { home: home.clone() };
+        let note = i.login_note().expect("config").expect("looked for");
+        assert_eq!(note, home.join("v").join("user_settings").join("bin_conf.dat"));
+        std::fs::create_dir_all(note.parent().expect("parent")).expect("dir");
+        std::fs::write(&note, LOGIN_NOTE).expect("write");
+        i.forget_viewer_login().expect("removed");
+        assert!(!note.exists());
+        std::fs::write(&note, "another viewer's").expect("write");
+        i.forget_viewer_login().expect("left");
+        assert!(note.exists());
+        assert!(!startable(&home.join("bin").join("none")));
+        std::fs::write(home.join("bin").join("x"), "").expect("write");
+        assert!(startable(&home.join("bin").join("x")));
+        std::fs::write(home.join("x"), "").expect("write");
+        assert_eq!(startable(&home.join("x")), cfg!(windows));
+        let _ = std::fs::remove_dir_all(&home);
     }
 
     #[test]

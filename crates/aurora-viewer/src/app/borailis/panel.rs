@@ -26,6 +26,8 @@ pub(super) enum Switch {
     Scripted,
     Currency,
     Land,
+    /// The agent's avatar may log itself in.
+    Login,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -353,10 +355,9 @@ impl Panel {
                 ui.end_row();
                 label(ui, tr!("borailis-panel-handoff"));
                 ui.horizontal(|ui| {
-                    let most = ((s.config.hard_handoff_at * 100.0).round() as i64 - 1).max(10);
                     let mut percent = (d.handoff_at * 100.0).round() as i64;
                     if ui
-                        .add(egui::DragValue::new(&mut percent).range(10..=most).speed(0.2).suffix(" %"))
+                        .add(egui::DragValue::new(&mut percent).range(5..=90).speed(0.2).suffix(" %"))
                         .on_hover_text(tr!("borailis-panel-handoff-tip"))
                         .changed()
                     {
@@ -488,6 +489,20 @@ impl Panel {
             if widgets::switch_labeled_wrapped(ui, p, &mut v, RichText::new(label).size(12.0)).changed() && v != on {
                 out.push(Action::Set(switch, v));
             }
+        }
+        let name = s.map_or("…", |s| s.config.name.as_str());
+        let mut v = set.auto_login;
+        let label = RichText::new(tr!("borailis-panel-login", name = name)).size(12.0);
+        let ready = set.enabled && s.is_some() && view.busy.is_none();
+        let tip = tr!("borailis-panel-login-tip", name = name);
+        let r = ui
+            .add_enabled_ui(ready, |ui| widgets::switch_labeled_wrapped(ui, p, &mut v, label))
+            .inner;
+        if r.on_hover_text(tip).changed() && v != set.auto_login {
+            out.push(Action::Set(Switch::Login, v));
+        }
+        if set.auto_login && set.login_held {
+            small(ui, tr!("borailis-panel-login-held", name = name), p.warn);
         }
         if view.linked {
             let mut v = view.spectating;

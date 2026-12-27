@@ -17,6 +17,7 @@ mod click;
 mod control;
 mod dispatch;
 mod items;
+mod login;
 mod menu;
 mod mind;
 mod money;
@@ -52,9 +53,9 @@ static LEAP: OnceLock<String> = OnceLock::new();
 
 /// The command-line hook: takes `--leap CMD` / `--leap=CMD` and its value,
 /// so Aurora's parser doesn't read the command as a SLURL. Also takes the
-/// Second Life viewer's switches Ibasho's launcher passes (`--autologin`,
-/// `--multiple`, `--set NAME VALUE`), which Aurora doesn't have: left to
-/// Aurora's parser, `--set`'s name would be read as a SLURL and end the
+/// Second Life viewer's switches Ibasho's launcher passes: `--autologin`
+/// (login.rs), and `--multiple` and `--set NAME VALUE`, which have no
+/// meaning here: left to Aurora's parser, `--set`'s name would be read as a SLURL and end the
 /// parse. True when it took the argument.
 pub(crate) fn cli_arg(a: &str, rest: &mut dyn Iterator<Item = String>) -> bool {
     if let Some(value) = leap_arg(a, rest) {
@@ -66,10 +67,14 @@ pub(crate) fn cli_arg(a: &str, rest: &mut dyn Iterator<Item = String>) -> bool {
     ignored_arg(a, rest)
 }
 
-/// Linden Lab's switches with no meaning here, taken with their values.
+/// Linden Lab's switches Aurora doesn't have, taken with their values.
 fn ignored_arg(a: &str, rest: &mut dyn Iterator<Item = String>) -> bool {
     match a {
-        "--autologin" | "--multiple" => true,
+        "--autologin" => {
+            login::ask();
+            true
+        }
+        "--multiple" => true,
         "--set" => {
             let (name, value) = (rest.next(), rest.next());
             log::info!("agent bridge: --set {name:?} {value:?} ignored (no such setting in BorAIlis)");
@@ -151,6 +156,8 @@ pub(crate) struct AgentBridge {
     pub(super) menu: menu::Menu,
     /// The person's control panel.
     control: control::Control,
+    /// The login Ibasho asks for.
+    login: login::Login,
 }
 
 impl Default for AgentBridge {
@@ -180,6 +187,7 @@ impl Default for AgentBridge {
             camera_placed: false,
             menu: Default::default(),
             control: Default::default(),
+            login: Default::default(),
         }
     }
 }
@@ -199,7 +207,7 @@ impl AgentBridge {
             log::warn!("agent bridge: no folder for BorAIlis's settings; --leap ignored");
             return;
         };
-        let s: BridgeSettings = settings::load(&paths.settings);
+        let mut s: BridgeSettings = settings::load(&paths.settings);
         if !s.enabled {
             log::warn!(
                 "agent bridge: --leap given but the agent bridge is off; set \"enabled\": true in {} to allow it",
@@ -207,6 +215,7 @@ impl AgentBridge {
             );
             return;
         }
+        control::add_install_folders(&mut s);
         let state: BridgeState = settings::load(&paths.state);
         match Bridge::start(cmd, s, state, paths) {
             Ok(b) => {
@@ -224,6 +233,7 @@ impl App {
         if !self.agent_bridge.tried {
             self.agent_bridge.start();
         }
+        self.borailis_login();
         self.borailis_control();
         let Some(bridge) = self.agent_bridge.bridge.as_mut() else {
             return;
@@ -301,7 +311,7 @@ impl App {
     /// The login state, as the names of LLStartUp's states the daemon reads.
     fn borailis_state(&self) -> &'static str {
         match self.screen {
-            super::Screen::Login => "STATE_LOGIN_WAIT",
+            super::Screen::Login => self.borailis_login_state(),
             super::Screen::Loading { .. } => "STATE_PRECACHE",
             super::Screen::World => "STATE_STARTED",
         }

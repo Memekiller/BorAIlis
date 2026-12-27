@@ -37,6 +37,13 @@ pub struct BridgeSettings {
     /// none = `~/Ibasho`. Another agent is another folder. Only the person
     /// sets it: the panel starts the Python found there.
     pub ibasho_home: Option<PathBuf>,
+    /// A window Ibasho opens for its agent logs the agent's own avatar in,
+    /// with the password the person had remembered. Off until they turn it
+    /// on.
+    pub auto_login: bool,
+    /// The last such login needed the person (password, code, terms): none
+    /// is tried again before they have logged in by hand.
+    pub login_held: bool,
 }
 
 impl Default for BridgeSettings {
@@ -51,6 +58,8 @@ impl Default for BridgeSettings {
             shots_dirs: Vec::new(),
             upload_dirs: Vec::new(),
             ibasho_home: None,
+            auto_login: false,
+            login_held: false,
         }
     }
 }
@@ -143,7 +152,7 @@ mod tests {
     #[test]
     fn defaults_are_off_and_missing_fields_take_them() {
         let s = BridgeSettings::default();
-        assert!(!s.enabled && !s.allow_currency_buy && !s.allow_land_buy && !s.spectator);
+        assert!(!s.enabled && !s.allow_currency_buy && !s.allow_land_buy && !s.spectator && !s.auto_login);
         let partial: BridgeSettings = serde_json::from_str(r#"{"enabled": true}"#).expect("json");
         assert!(partial.enabled);
         assert_eq!(partial.max_messages_per_day, DEFAULT_MESSAGE_CAP);

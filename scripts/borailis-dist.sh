@@ -22,9 +22,11 @@ windows)
     start='Start borailis.exe. It is not signed: Windows may ask first (More info, Run anyway).'
     ;;
 linux)
-    strip --strip-debug -o "$out/borailis" "$exe"
+    # in bin/: the layout Ibasho needs to start it (control/mod.rs `startable`)
+    mkdir "$out/bin"
+    strip --strip-debug -o "$out/bin/borailis" "$exe"
     cp "$root/assets/borailis/borailis-logo-256.png" "$out/borailis.png"
-    start='Start it with ./borailis. It needs glibc 2.39 or later (Ubuntu 24.04, Fedora 40, Arch).'
+    start='Start it with bin/borailis. It needs glibc 2.39 or later (Ubuntu 24.04, Fedora 40, Arch).'
     ;;
 macos)
     app="$out/BorAIlis.app/Contents"

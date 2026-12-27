@@ -23,6 +23,7 @@ same commit.
 | `crates/aurora-viewer/src/app.rs` | `self.borailis_hold_keys(&mut i, dt)` in `update_move_input`, after the Controls window's held keys | `IbashoAgent move` held like keys |
 | `crates/aurora-viewer/src/app/pathing.rs` | `walks_around` is true while the bridge is linked | The agent's walks and follows go round obstacles, whatever the setting |
 | `crates/aurora-viewer/src/autopilot.rs` | `mod borailis;` (`autopilot/borailis.rs`) | A walk to a coordinate with a stop distance, routed like the person's |
+| `crates/aurora-viewer/src/app/external_links.rs` | `ExternalLinks::ask_login` | Ibasho's `--autologin` goes through Aurora's own `--login` (`app/borailis/login.rs`) |
 | `crates/aurora-viewer/src/pathing/nav.rs` | `mod borailis;` (`pathing/nav/borailis.rs`) | A walk that stepped back plans afresh |
 | `crates/aurora-viewer/src/app/pathing.rs` | `pathing_forget` | The plan under way is dropped when the agent's walk steps back or sets off again |
 | `crates/aurora-viewer/src/app/double_click.rs` | `borailis_retreated` and `borailis_retreat` where a walk ends | An agent's walk that is stuck goes back a little and tries again, twice, before it gives up |
