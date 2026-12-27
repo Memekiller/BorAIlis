@@ -68,6 +68,14 @@ asks for the source.
 `crates/borailis-bridge/examples/leap_probe.rs` is a LEAP child that walks
 through the MVP ops as Ibasho's daemon would, then quits the viewer:
 
+`BORAILIS_PROBE_CASE` adds one short check: `stuck` (with
+`AURORA_DEMO_AVATAR_TRAVEL=stuck-stop`: a walk that is held still steps back
+twice, "the walk is stuck" in the log, then ends) or `overhead` (a roof over
+the avatar, pictured from straight above, where it is cut away, then from the
+side, where it stays: `BORAILIS_PROBE_SHOT` and the same name with `-slant`).
+`AURORA_DEMO_BORAILIS_PANEL=mind` or `journal` opens the window on the
+agent's thoughts.
+
 ```bash
 cargo build --example leap_probe -p borailis-bridge
 mkdir -p .scratch/bridge/home/config && echo '{"enabled": true}' > .scratch/bridge/home/config/agent-bridge.json

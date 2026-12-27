@@ -1,0 +1,99 @@
+name: Build BorAIlis
+
+# BORAILIS: the packages to give to someone, started by hand
+# (docs/borailis-hooks.md, "The repository on GitHub"). Nothing is signed.
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the packages as a release
+        type: boolean
+        default: true
+
+concurrency:
+  group: borailis-build
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: windows, runner: windows-latest, args: '--features xr-static-loader', exe: aurora-viewer.exe }
+          - { system: linux, runner: ubuntu-24.04, args: '', exe: aurora-viewer }
+          - { system: macos, runner: macos-15, args: '', exe: aurora-viewer }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # the version is counted from Aurora's last tag
+      - name: Aurora's version tags
+        run: git fetch --no-recurse-submodules https://github.com/Aurora-Viewer/Aurora-Viewer.git 'refs/tags/v*:refs/tags/v*'
+      - name: System libraries
+        if: matrix.system == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev
+      - name: Rust stable
+        run: rustup toolchain install --profile minimal --no-self-update
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Build
+        env:
+          # Windows keeps its debug information in a file of its own
+          CARGO_PROFILE_RELEASE_STRIP: ${{ matrix.system == 'windows' && 'none' || 'debuginfo' }}
+        run: cargo build --release --locked -p aurora-viewer ${{ matrix.args }}
+      - name: Package
+        run: scripts/borailis-dist.sh ${{ matrix.system }} target/release/${{ matrix.exe }} dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: borailis-${{ matrix.system }}
+          path: dist/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  # whatever was built: one system that fails doesn't keep the others back
+  publish:
+    needs: build
+    if: ${{ !cancelled() && inputs.publish }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: borailis-*
+          merge-multiple: true
+          path: dist
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd dist
+          first=$(ls BorAIlis-* | head -1)
+          name=$(echo "$first" | sed -E 's/-(windows|linux|macos)\.(zip|tar\.gz)$//')
+          git -C .. archive --format=tar.gz --prefix="$name-source/" -o "dist/$name-source.tar.gz" HEAD
+          sha256sum BorAIlis-* > SHA256SUMS.txt
+          version=${name#BorAIlis-}
+          tag="borailis-$(echo "$version" | tr '+' '-')"
+          printf '%s\n' \
+            'A modified version of Aurora Viewer, not made, endorsed or supported by the Aurora Viewer team, nor by Linden Lab.' '' \
+            '- **Windows**: unpack the zip, start `borailis.exe`. It is not signed: "More info", then "Run anyway".' \
+            '- **Linux**: unpack, start `./borailis` (glibc 2.39 or later).' \
+            '- **Mac** (Apple Silicon): unpack, open `BorAIlis.app`, then allow it in System Settings, Privacy & Security.' '' \
+            'The source of these packages is `'"$name"'-source.tar.gz`. GNU GPL, version 3 or later.' > ../notes.md
+          gh release create "$tag" ./* --target "$GITHUB_SHA" --title "BorAIlis $version" --notes-file ../notes.md --prerelease
