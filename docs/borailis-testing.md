@@ -46,7 +46,8 @@ BORAILIS_HOME=$PWD/.scratch/bridge/home BORAILIS_PROBE_OUT=$PWD/.scratch/bridge/
 Its summary lines (`probe: …`) are in the viewer's log; every request,
 answer and event is in the transcript. `BORAILIS_PROBE_OPS=1` adds
 the later ops (money, building, spectator, uploads; `BORAILIS_PROBE_UPLOAD=<file
-in the uploads folder>` is quoted, never sent), `BORAILIS_PROBE_STAY=1` keeps the
+in the uploads folder>` is quoted, never sent; a walk round a
+wall it builds; with `BORAILIS_PROBE_SHOT=<picture in the shots folder>`, a click), `BORAILIS_PROBE_STAY=1` keeps the
 viewer open at the end. The demo answers no object-property request, so
 `nearby` comes back with `timed_out` and no names there.
 

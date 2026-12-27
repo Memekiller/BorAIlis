@@ -168,6 +168,91 @@ fn later_ops(p: &mut Probe) {
     eprintln!("probe: a file outside refused: {}", outside.has("error"));
 }
 
+/// The position answer's region coordinates.
+fn position(p: &mut Probe) -> [f64; 3] {
+    let at = p.ask("LLAgent", "getPosition", Llsd::new_map(), Duration::from_secs(10));
+    std::array::from_fn(|i| at.get("region").at(i).as_f64())
+}
+
+fn point(v: [f64; 3]) -> Llsd {
+    Llsd::Array(v.into_iter().map(Llsd::Real).collect())
+}
+
+/// A wall built across the way, a walk to the other side of it, two boxes
+/// linked and unlinked, then a picture and a click on its middle.
+fn walk_and_click(p: &mut Probe) {
+    let s = Duration::from_secs;
+    let from = position(p);
+    let wall = p.ask(
+        "IbashoBuild",
+        "create",
+        llsd_map! {
+            "shape" => "box",
+            "pos" => point([from[0] + 4.0, from[1], from[2]]),
+            "scale" => point([0.5, 8.0, 5.0]),
+        },
+        s(25),
+    );
+    std::thread::sleep(s(2));
+    let to = [from[0] + 8.0, from[1], from[2]];
+    p.ask(
+        "LLAgent",
+        "startAutoPilot",
+        llsd_map! { "position" => point(to), "stop_distance" => 1.0 },
+        s(10),
+    );
+    let (mut aside, mut at) = (0.0f64, from);
+    for _ in 0..80 {
+        std::thread::sleep(Duration::from_millis(250));
+        at = position(p);
+        aside = aside.max((at[1] - from[1]).abs());
+        let state = p.ask("LLAgent", "getAutoPilot", Llsd::new_map(), s(10));
+        if !state.get("enabled").as_bool() {
+            break;
+        }
+    }
+    let left = (at[0] - to[0]).hypot(at[1] - to[1]);
+    eprintln!("probe: walked from {from:?} to {at:?}: {left:.2} m left, {aside:.2} m aside of the straight line");
+
+    let mut ids = vec![wall.get("id").clone()];
+    let copy = p.ask(
+        "IbashoBuild",
+        "duplicate",
+        llsd_map! { "id" => ids[0].clone(), "offset" => point([0.0, 0.0, 5.0]) },
+        s(25),
+    );
+    ids.push(copy.get("id").clone());
+    let linked = p.ask("IbashoBuild", "link", llsd_map! { "ids" => Llsd::Array(ids.clone()) }, s(30));
+    eprintln!("probe: linked {linked:?}");
+    let got = p.ask(
+        "IbashoObjects",
+        "get",
+        llsd_map! { "ids" => Llsd::Array(vec![ids[0].clone()]), "children" => true, "timeout" => 3 },
+        s(10),
+    );
+    eprintln!("probe: with its children {got:?}");
+
+    if let Some(file) = std::env::var_os("BORAILIS_PROBE_SHOT") {
+        let file = file.to_string_lossy().into_owned();
+        let shot = p.ask(
+            "LLViewerWindow",
+            "saveSnapshot",
+            llsd_map! { "filename" => file, "showui" => false },
+            s(40),
+        );
+        eprintln!("probe: picture {shot:?}");
+        for action in ["inspect", "touch"] {
+            let hit = p.ask(
+                "IbashoAgent",
+                "clickAt",
+                llsd_map! { "x" => 500, "y" => 600, "width" => 1000, "height" => 1000, "action" => action },
+                s(10),
+            );
+            eprintln!("probe: click {hit:?}");
+        }
+    }
+}
+
 fn main() {
     let mut p = Probe {
         stdin: std::io::stdin(),
@@ -257,6 +342,7 @@ fn main() {
     eprintln!("probe: move_done seen: {}", done.is_some());
     if std::env::var_os("BORAILIS_PROBE_OPS").is_some() {
         later_ops(&mut p);
+        walk_and_click(&mut p);
     }
     eprintln!("probe: {} unexpected failures", p.failures);
     if std::env::var_os("BORAILIS_PROBE_STAY").is_none() {
