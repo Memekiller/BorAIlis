@@ -529,6 +529,7 @@ impl App {
         if let Some(b) = self.agent_bridge.bridge.as_mut() {
             b.record_message();
         }
+        self.borailis_answered(other);
         let ts = borailis_bridge::unix_now();
         self.borailis_emit(Event::Im {
             incoming: false,

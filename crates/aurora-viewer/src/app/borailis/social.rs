@@ -80,6 +80,16 @@ pub(super) fn avatars_step(query: &str, limit: usize, landed: &[NetEvent]) -> St
     Step::Waiting
 }
 
+/// A message this fresh crossed the agent's own on the way: it was written
+/// without having seen it. (The quickest true answers seen took about 3 s.)
+const CROSSED: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// How many of `unread` messages an answer leaves unread, from the ages of
+/// the received ones, newest first.
+fn crossed(unread: usize, ages: impl Iterator<Item = std::time::Duration>) -> usize {
+    ages.take(unread).take_while(|a| *a < CROSSED).count()
+}
+
 impl App {
     /// The conversation an Ibasho session id names, as the world keeps it: a
     /// group's or a conference's own id, a resident's for a 1:1 one.
@@ -141,6 +151,22 @@ impl App {
         }
         self.world.acknowledge_read_messages();
         ok()
+    }
+
+    /// The agent wrote in a conversation: what it had there is read. It
+    /// mostly answers from Ibasho's live events, without `history`, and the
+    /// count would stay up for good.
+    pub(super) fn borailis_answered(&mut self, key: Uuid) {
+        let me = self.world.agent_id;
+        if let Some(s) = self.world.social.ims.iter_mut().find(|s| s.other == key) {
+            let now = std::time::SystemTime::now();
+            let theirs = s.lines.iter().rev().filter(|l| !l.blocked && l.source != me);
+            let ages = theirs
+                .filter(|l| matches!(l.kind, crate::world::ChatKind::Im | crate::world::ChatKind::ObjectIm))
+                .map(|l| now.duration_since(l.time).unwrap_or_default());
+            s.unread = crossed(s.unread, ages);
+        }
+        self.world.acknowledge_read_messages();
     }
 
     pub(super) fn borailis_leave(&mut self, session: Uuid) -> Llsd {
@@ -476,6 +502,16 @@ mod tests {
         // 2026-12-26
         assert_eq!(birthday(1_798_243_200.0, false).as_deref(), Some("2026-12-26"));
         assert_eq!(birthday(1_798_243_200.0, true).as_deref(), Some("12-26"));
+    }
+
+    #[test]
+    fn an_answer_reads_all_but_what_crossed_it() {
+        let ages = |ms: &[u64]| ms.iter().map(|m| std::time::Duration::from_millis(*m)).collect::<Vec<_>>();
+        assert_eq!(crossed(2, ages(&[3_000, 60_000]).into_iter()), 0);
+        assert_eq!(crossed(2, ages(&[500, 60_000]).into_iter()), 1);
+        // read already: stays read
+        assert_eq!(crossed(0, ages(&[500]).into_iter()), 0);
+        assert_eq!(crossed(3, ages(&[]).into_iter()), 0);
     }
 
     #[test]
