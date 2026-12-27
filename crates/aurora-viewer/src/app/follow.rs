@@ -58,6 +58,7 @@ impl App {
             self.follow_recovery.is_some(),
             teleport_allowed,
             &mut self.settings.follow,
+            &mut self.settings.walk_around_obstacles,
         );
         if actions.stop {
             self.stop_autopilot(true);
