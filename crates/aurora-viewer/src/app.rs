@@ -21819,6 +21819,9 @@ impl App {
         // the far avatars posed for Inspect's 3D view, named again while it
         // is drawn (not with the interface off)
         self.scene.watched.clear();
+        // BORAILIS: the agent's control panel, on the login screen too (docs/borailis-hooks.md)
+        #[cfg(feature = "borailis")]
+        self.borailis_windows(&ctx, &p);
         match self.screen {
             Screen::Login => {
                 if let Some(demo) = &mut self.update_demo {

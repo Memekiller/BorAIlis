@@ -183,6 +183,9 @@ pub fn footer(ctx: &Context, p: &Palette, icons: &Icons, info: &LoginInfo, sideb
                 action = LoginAction::Accessibility;
             }
         });
+    // BORAILIS: the agent's control panel, started before its login (docs/borailis-hooks.md)
+    #[cfg(feature = "borailis")]
+    crate::app::borailis::login_button(ctx, p, ACTION_TOP, ACTION_SIZE);
     // The version, its update state, Check for updates (and the update's
     // download once one is out) and Quit, on one row beside the links when
     // there is room, else the version and its state on a row above the

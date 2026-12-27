@@ -1328,6 +1328,9 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
         if menu::command(ui, p, "ui-bars-preferences").item("settings-filled", aurora_i18n::tr!("ui-bars-preferences")) {
             super::widgets::open_floater(ui.ctx(), super::options::WINDOW, &mut panels.settings);
         }
+        // BORAILIS: the agent's control panel (docs/borailis-hooks.md)
+        #[cfg(feature = "borailis")]
+        crate::app::borailis::menu_row(ui, p);
         // menu_viewer.xml: Show User Interface (alt|shift|U), after
         // Preferences, Toolbar Buttons and Show HUD Attachments
         if menu::identified(ui, "interface_item", |ui| interface_item(ui, p, st)) {

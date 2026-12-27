@@ -13,12 +13,14 @@
 
 mod build;
 mod click;
+mod control;
 mod dispatch;
 mod items;
 mod money;
 mod notify;
 mod observe;
 mod optics;
+mod panel;
 mod places;
 mod social;
 mod spectator;
@@ -28,6 +30,7 @@ mod walk;
 mod wearables;
 mod world;
 
+pub(crate) use control::{login_button, menu_row};
 pub(crate) use uploads::confined;
 
 use super::App;
@@ -135,6 +138,8 @@ pub(crate) struct AgentBridge {
     /// The autopilot under way last frame: its target and leader, for the
     /// LLAutopilot event when it ends.
     pilot: Option<Pilot>,
+    /// The person's control panel.
+    control: control::Control,
 }
 
 impl Default for AgentBridge {
@@ -160,6 +165,7 @@ impl Default for AgentBridge {
             spectator: None,
             spectator_keys: Default::default(),
             pilot: None,
+            control: Default::default(),
         }
     }
 }
@@ -204,18 +210,13 @@ impl App {
         if !self.agent_bridge.tried {
             self.agent_bridge.start();
         }
+        self.borailis_control();
         let Some(bridge) = self.agent_bridge.bridge.as_mut() else {
             return;
         };
         if bridge.is_closed() {
             log::info!("agent bridge: link closed");
-            self.agent_bridge.bridge = None;
-            self.agent_bridge.mover.active = None;
-            self.agent_bridge.queries.clear();
-            self.agent_bridge.waits.clear();
-            self.agent_bridge.requested.clear();
-            self.agent_bridge.optics.clear();
-            self.agent_bridge.views.clear();
+            self.borailis_disconnect();
             return;
         }
         self.borailis_post_state();
@@ -241,6 +242,27 @@ impl App {
                 b.emit(ev);
             }
         }
+    }
+
+    /// End the link and everything it was in the middle of; a later one (the
+    /// control panel's) starts afresh.
+    fn borailis_disconnect(&mut self) {
+        let a = &mut self.agent_bridge;
+        a.bridge = None;
+        a.mover.active = None;
+        a.queries.clear();
+        a.waits.clear();
+        a.requested.clear();
+        a.optics.clear();
+        a.views.clear();
+        a.chat_seen = None;
+        a.state_posted = None;
+        a.heard.clear();
+        a.ignored.clear();
+        a.face_target = None;
+        a.notified.clear();
+        a.spectator = None;
+        a.pilot = None;
     }
 
     fn borailis_gate(&self) -> borailis_bridge::policy::Gate {
