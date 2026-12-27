@@ -413,8 +413,8 @@ mod tests {
         let exe = data.join("Aurora Viewer/aurora-viewer");
         std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
         std::fs::write(&exe, b"").unwrap();
-        let entry = data.join("applications/aurora-viewer.desktop");
-        let icon = data.join("icons/hicolor/scalable/apps/aurora-viewer.svg");
+        let entry = data.join(format!("applications/{}.desktop", crate::cli::DESKTOP_ID));
+        let icon = data.join(format!("icons/hicolor/scalable/apps/{}.svg", crate::cli::DESKTOP_ID));
         // first start
         assert_eq!(apply(&data, &exe, false, true).unwrap().len(), 2);
         assert_eq!(std::fs::read_to_string(&entry).unwrap(), entry_for(&exe.to_string_lossy()));
@@ -447,7 +447,7 @@ mod tests {
         let exe = data.join("aurora-viewer");
         std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
         std::fs::write(&exe, b"").unwrap();
-        let entry = data.join("applications/aurora-viewer.desktop");
+        let entry = data.join(format!("applications/{}.desktop", crate::cli::DESKTOP_ID));
         std::fs::create_dir_all(entry.parent().unwrap()).unwrap();
         let unreadable = [0xff, 0xfe];
         std::fs::write(&entry, unreadable).unwrap();
@@ -455,7 +455,7 @@ mod tests {
         assert_eq!(std::fs::read(&entry).unwrap(), unreadable);
         // a link of the user's to a file that is not there now is theirs too
         std::fs::remove_file(&entry).unwrap();
-        std::os::unix::fs::symlink(data.join("away/aurora-viewer.desktop"), &entry).unwrap();
+        std::os::unix::fs::symlink(data.join(format!("away/{}.desktop", crate::cli::DESKTOP_ID)), &entry).unwrap();
         assert!(apply(&data, &exe, false, true).unwrap().is_empty());
         assert!(entry.is_symlink());
         let _ = std::fs::remove_dir_all(&data);
@@ -466,7 +466,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("aurora-desktop-entry-changed-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let entry = dir.join("aurora-viewer.desktop");
+        let entry = dir.join(format!("{}.desktop", crate::cli::DESKTOP_ID));
         assert!(unchanged(&entry, None));
         assert!(!unchanged(&entry, Some("ours")), "deleted since");
         std::fs::write(&entry, "ours").unwrap();
@@ -507,7 +507,11 @@ mod tests {
         // the folder's time ahead of the clock: a new icon is still told
         let ahead = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
         std::fs::File::open(&theme).unwrap().set_modified(ahead).unwrap();
-        std::fs::write(data.join("icons/hicolor/scalable/apps/aurora-viewer.svg"), b"<svg>old</svg>").unwrap();
+        std::fs::write(
+            data.join(format!("icons/hicolor/scalable/apps/{}.svg", crate::cli::DESKTOP_ID)),
+            b"<svg>old</svg>",
+        )
+        .unwrap();
         assert_eq!(apply(&data, &exe, false, true).unwrap().len(), 1);
         assert!(theme.metadata().unwrap().modified().unwrap() < ahead - std::time::Duration::from_secs(1800));
         let _ = std::fs::remove_dir_all(&data);

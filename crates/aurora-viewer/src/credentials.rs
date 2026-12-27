@@ -2078,7 +2078,7 @@ mod tests {
         assert_eq!(read.password, Some(Read::Refused));
         assert!(read.mfa.is_none());
         // one unlock dialog, not two
-        assert_eq!(*locked.calls.borrow(), ["get Aurora Viewer"]);
+        assert_eq!(*locked.calls.borrow(), [format!("get {SERVICE}")]);
         // the authorization alone (Remember password off) still asks once
         let read = login_read(&locked, false, true);
         assert_eq!((read.password, read.mfa), (None, Some(Read::Refused)));
@@ -2164,7 +2164,7 @@ mod tests {
         );
         store.calls.borrow_mut().clear();
         let read = login_read(&store, true, true);
-        assert_eq!(*store.calls.borrow(), ["get Aurora Viewer", "get Aurora Viewer MFA"]);
+        assert_eq!(*store.calls.borrow(), [format!("get {SERVICE}"), format!("get {MFA_SERVICE}")]);
         assert_eq!(read.password, Some(Read::Missing));
         assert!(matches!(read.mfa, Some(Read::Found(ref found)) if found.hash == "synthetic-mfa"));
         // something kept that is not a login hash is not used
@@ -2230,7 +2230,10 @@ mod tests {
                 Job::Store { .. } | Job::Write { .. } | Job::Resume => unreachable!(),
             })
             .collect();
-        assert_eq!(kept, ["remove Aurora Viewer", "remove Aurora Viewer MFA", "read 3"]);
+        assert_eq!(
+            kept,
+            [format!("remove {SERVICE}"), format!("remove {MFA_SERVICE}"), "read 3".to_owned()]
+        );
         assert!(coalesce(Vec::new()).is_empty());
     }
 
@@ -3026,8 +3029,8 @@ mod tests {
 
     #[test]
     fn the_first_versions_file_is_read_with_its_removals_older_than_any_save() {
-        let first = br#"[{"service":"Aurora Viewer","grid":"test-grid","username":"synthetic.resident"}]"#;
-        let mut journal = parse_journal(first).expect("parsed");
+        let first = format!(r#"[{{"service":"{SERVICE}","grid":"test-grid","username":"synthetic.resident"}}]"#);
+        let mut journal = parse_journal(first.as_bytes()).expect("parsed");
         assert_eq!(journal.removals, [removal(SERVICE, "synthetic.resident", 0)]);
         assert!(journal.last.is_empty());
         assert_eq!(journal.latest(), 0);
@@ -3402,8 +3405,10 @@ mod tests {
         }
         let path = format!("{}::the_demo_opens_none_of_the_users_entries", module_path!());
         let test = path.split_once("::").map_or(&*path, |(_, rest)| rest);
-        let all = "opened: {\"Aurora Viewer\", \"Aurora Viewer GitHub\", \"Aurora Viewer MFA\", \"Aurora Viewer Proxy\"}";
-        for (demo, expected) in [(false, all), (true, "opened: {}")] {
+        // BORAILIS: the build's own keyring names (docs/borailis-hooks.md)
+        let name = crate::branding::NAME;
+        let all = format!("opened: {{\"{name}\", \"{name} GitHub\", \"{name} MFA\", \"{name} Proxy\"}}");
+        for (demo, expected) in [(false, all.as_str()), (true, "opened: {}")] {
             let mut command = std::process::Command::new(std::env::current_exe().expect("the test binary"));
             command
                 .args([test, "--exact", "--test-threads=1", "--nocapture"])
