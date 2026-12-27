@@ -61,6 +61,8 @@ same commit.
 | `crates/aurora-viewer/src/imports/files.rs` | `app::borailis::confined` in `relative_path` and `collada_image_path` | An agent's model can't name files outside its own folder; the person's imports are held to nothing |
 | `crates/aurora-viewer/src/app.rs` | `self.borailis_windows(&ctx, &p)` before `match self.screen` where the interface is drawn | The agent's control panel, on the login screen and in world |
 | `crates/aurora-viewer/src/ui/bars.rs` | `app::borailis::menu_row` after Preferences | The panel's menu row |
+| `crates/aurora-viewer/src/ui/bars.rs` | `menu_for_tests` | A test checks that every entry of `borailis-bridge/src/ops/menu.rs` `ALLOWED` is still in the menu: after a rebase, a failure there names an entry Aurora renamed or removed |
+| `crates/aurora-viewer/src/app.rs` | `agent_menu` beside `needs_commands` | The menu's catalogue is gathered while an agent's `menu` or `menuRun` waits for it |
 | `crates/aurora-viewer/src/ui/login/chrome.rs` | `app::borailis::login_button` left of Accessibility | The panel's button before login |
 | `crates/aurora-i18n/locales/{en,fr,ja}.ftl` | `borailis-spectator-*`, `borailis-panel-*`, at the end | The notices of spectator mode, the control panel |
 | `crates/aurora-i18n/src/lib.rs` | `set_product_name`, `branded` where a catalogue is parsed | "Aurora Viewer" and "Aurora" become the product's name in every language, except the messages of `branding::KEEP`; what a message is given (a resident's name) is never changed |

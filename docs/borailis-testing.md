@@ -149,7 +149,14 @@ Pictures (`ibasho shot`, the one in `look`) work once `shots_dirs` names
 Ibasho's pictures folder, and uploads once `upload_dirs` names its uploads
 folder. `IbashoAgent clickAt` (click a spot of the last picture) is BorAIlis's
 own op: the daemon passes it only with `allow = ["IbashoAgent clickAt"]`
-under `[policy]` in the person's `config.toml`.
+under `[policy]` in the person's `config.toml`. The same goes for three more:
+
+- `IbashoAgent menu {find?}` lists the main menu's entries an agent may use,
+  `menuRun {id}` uses one. They are allowed one by one in `ops/menu.rs`; none
+  reaches a file, a web page, money, settings or the control panel.
+- `IbashoAgent weather {on?, fall?, amount?, wind?, fog?, thunder?,
+  northern_lights?}` sets the Aurora Weather window's settings (drawn by this
+  viewer only, and kept until changed); without arguments, it reads them.
 
 Not served: `textureStats`, `streamUI`, `hideAvatars`, `getHidden`, and what
 the bridge never serves (windows, menus, keys, links). Not usable with

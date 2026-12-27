@@ -232,6 +232,23 @@ fn walk_and_click(p: &mut Probe) {
     );
     eprintln!("probe: with its children {got:?}");
 
+    let menu = p.ask("IbashoAgent", "menu", Llsd::new_map(), s(15));
+    eprintln!("probe: {} menu entries", menu.get("items").as_array().len());
+    let found = p.ask("IbashoAgent", "menu", llsd_map! { "find" => "mini-map" }, s(15));
+    eprintln!("probe: found {found:?}");
+    for _ in 0..2 {
+        let ran = p.ask(
+            "IbashoAgent",
+            "menuRun",
+            llsd_map! { "id" => "common-world/common-mini-map" },
+            s(15),
+        );
+        eprintln!("probe: mini-map {ran:?}");
+    }
+    let weather = p.ask("IbashoAgent", "weather", llsd_map! { "fall" => "snow", "wind" => 0.3 }, s(10));
+    eprintln!("probe: weather {weather:?}");
+    std::thread::sleep(s(5));
+
     if let Some(file) = std::env::var_os("BORAILIS_PROBE_SHOT") {
         let file = file.to_string_lossy().into_owned();
         let shot = p.ask(

@@ -84,7 +84,8 @@ Fork constraints you gave (taken from the pasted block in your request):
 > **State on 2026-12-26.** The tables below are the plan as first written.
 > Everything in them is served now except `textureStats`, `streamUI`,
 > `hideAvatars` and `getHidden`; `registry.rs` in `borailis-bridge` is the
-> list that counts. BorAIlis adds `IbashoAgent clickAt`, and walks to a
+> list that counts. BorAIlis adds `IbashoAgent clickAt`, `menu`,
+> `menuRun` and `weather`, and walks to a
 > coordinate find their own way round obstacles.
 
 Legend. **Have**: Aurora already does it, and the adapter only translates.

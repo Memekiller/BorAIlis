@@ -126,6 +126,19 @@ pub const APIS: &[Api] = &[
                  what a saveSnapshot picture shows at that pixel (BorAIlis's own)",
                 true,
             ),
+            (
+                "menu",
+                "menu {find?} -> {items: [{id, label, menu, enabled, on?}]}: the menu entries an agent may use \
+                 (BorAIlis's own)",
+                true,
+            ),
+            ("menuRun", "menuRun {id} -> {id, label, menu, enabled, on?}: use one of them", true),
+            (
+                "weather",
+                "weather {on?, fall=none|rain|snow?, amount?, wind?, fog?, thunder?, northern_lights?} -> the same: \
+                 the weather this viewer draws, seen here only; amounts 0..1",
+                true,
+            ),
             ("spectator", "spectator {on?} -> {on}", true),
             ("renderUI", "renderUI {visible?} -> {visible}", true),
             ("streamUI", "streamUI {on?, ...}", false),

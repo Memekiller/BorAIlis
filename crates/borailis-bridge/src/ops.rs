@@ -22,6 +22,7 @@ use uuid::Uuid;
 
 pub mod items;
 pub mod make;
+pub mod menu;
 pub mod world;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -189,6 +190,8 @@ pub enum Op {
     World(world::WorldOp),
     Item(items::ItemOp),
     Make(make::MakeOp),
+    /// The menus and the weather (BorAIlis's own).
+    Menu(menu::MenuOp),
     /// IbashoAgent clickAt (BorAIlis's own).
     ClickAt(ClickArgs),
     StopAutoPilot,
@@ -290,7 +293,8 @@ pub fn parse(pump: &str, op: &str, a: &Llsd) -> Option<ArgResult<Op>> {
             return world::parse(pump, op, a)
                 .map(|r| r.map(Op::World))
                 .or_else(|| items::parse(pump, op, a).map(|r| r.map(Op::Item)))
-                .or_else(|| make::parse(pump, op, a).map(|r| r.map(Op::Make)));
+                .or_else(|| make::parse(pump, op, a).map(|r| r.map(Op::Make)))
+                .or_else(|| menu::parse(pump, op, a).map(|r| r.map(Op::Menu)));
         }
     })
 }

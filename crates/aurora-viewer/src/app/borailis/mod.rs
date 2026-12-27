@@ -16,6 +16,7 @@ mod click;
 mod control;
 mod dispatch;
 mod items;
+mod menu;
 mod money;
 mod notify;
 mod observe;
@@ -138,6 +139,8 @@ pub(crate) struct AgentBridge {
     /// The autopilot under way last frame: its target and leader, for the
     /// LLAutopilot event when it ends.
     pilot: Option<Pilot>,
+    /// The menu requests waiting for the menus.
+    pub(super) menu: menu::Menu,
     /// The person's control panel.
     control: control::Control,
 }
@@ -165,6 +168,7 @@ impl Default for AgentBridge {
             spectator: None,
             spectator_keys: Default::default(),
             pilot: None,
+            menu: Default::default(),
             control: Default::default(),
         }
     }
@@ -233,6 +237,7 @@ impl App {
         self.borailis_waits();
         self.borailis_money_events();
         self.borailis_optics();
+        self.borailis_menu();
         self.borailis_notifications();
         self.borailis_autopilot();
         self.borailis_chat();
@@ -254,6 +259,7 @@ impl App {
         a.waits.clear();
         a.requested.clear();
         a.optics.clear();
+        a.menu.clear();
         a.views.clear();
         a.chat_seen = None;
         a.state_posted = None;

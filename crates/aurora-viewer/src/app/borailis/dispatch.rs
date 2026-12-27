@@ -288,6 +288,10 @@ impl App {
             Op::AutoPilotTarget(target) => self.borailis_walk_on(target),
             Op::ProbeGround { points, top, depth } => self.borailis_probe(&points, top, depth),
             Op::ClickAt(args) => self.borailis_click(&args),
+            Op::Menu(op) => match self.borailis_menu_op(&ticket, op) {
+                Some(reply) => reply,
+                None => return,
+            },
             Op::Snapshot { path, ui } => {
                 // answered once the picture is written (optics.rs)
                 self.agent_bridge.optics.ask(ticket, path, ui);

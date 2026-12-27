@@ -2440,6 +2440,20 @@ pub(crate) fn collect_menu(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, 
     super::toolbar::commands::publish(ui.ctx(), catalogue);
 }
 
+/// BORAILIS: the whole menu, for the test of the agent's allowed entries
+/// (docs/borailis-hooks.md).
+#[cfg(all(test, feature = "borailis"))]
+pub(crate) fn menu_for_tests() -> std::sync::Arc<super::toolbar::commands::Catalogue> {
+    let ctx = egui::Context::default();
+    let p = crate::theme::Theme::default().palette();
+    let mut panels = Panels::from_settings(&crate::settings::Settings::default());
+    let st = islands::tests::status(true, true);
+    ctx.run_ui(Default::default(), |ui| collect_menu(ui, &p, &mut panels, &st))
+        .textures_delta
+        .clear();
+    super::toolbar::commands::catalogue(&ctx)
+}
+
 pub(crate) fn dispatch_menu(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusInfo) -> BarAction {
     let Some(command) = super::toolbar::commands::take_request(ui.ctx()) else {
         return BarAction::None;

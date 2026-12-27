@@ -22671,7 +22671,13 @@ impl App {
                     chrome.top = true;
                     chrome.bottom = true;
                 }
-                if self.toolbar_ui.needs_commands(&ctx, self.settings.toolbar.as_ref())
+                // BORAILIS: an agent's menu request waits for it (docs/borailis-hooks.md)
+                #[cfg(feature = "borailis")]
+                let agent_menu = self.agent_bridge.menu.wanted();
+                #[cfg(not(feature = "borailis"))]
+                let agent_menu = false;
+                if agent_menu
+                    || self.toolbar_ui.needs_commands(&ctx, self.settings.toolbar.as_ref())
                     || (self.demo && std::env::var_os("AURORA_DEMO_TOOLBAR").is_some())
                 {
                     ui::bars::collect_menu(ui, &p, &mut self.panels, &status);
