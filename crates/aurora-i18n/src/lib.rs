@@ -125,7 +125,7 @@ fn bundled(index: usize) -> &'static Catalog {
     let catalogs = CATALOGS.get_or_init(|| SOURCES.iter().map(|_| OnceLock::new()).collect());
     catalogs[index].get_or_init(|| {
         let (code, source) = SOURCES[index];
-        let resource = FluentResource::try_new(source.to_owned()).expect("bundled Fluent syntax is checked by tests");
+        let resource = FluentResource::try_new(branded(source).into_owned()).expect("bundled Fluent syntax is checked by tests");
         assemble(code, resource, false).0
     })
 }
@@ -239,7 +239,7 @@ fn user_catalog(stem: &str, source: &str) -> Result<(Catalog, UserCatalog), User
     };
     // a file saved by Notepad may start with a byte order mark
     let source = source.strip_prefix('\u{feff}').unwrap_or(source);
-    let (resource, errors) = match FluentResource::try_new(source.to_owned()) {
+    let (resource, errors) = match FluentResource::try_new(branded(source).into_owned()) {
         Ok(resource) => (resource, 0),
         Err((resource, errors)) => (resource, errors.len()),
     };
@@ -492,8 +492,7 @@ pub fn available_languages() -> impl Iterator<Item = (&'static str, &'static str
 
 /// Resolve a persisted semantic message key without allocating a fallback.
 pub fn lookup(key: &str) -> Option<&'static str> {
-    // BORAILIS: a product name in place of Aurora Viewer's (docs/borailis-hooks.md)
-    plain_message(current(), key).map(wrap).map(|t| product(key, t))
+    plain_message(current(), key).map(wrap)
 }
 
 /// Recover the key of a borrowed plain label for command metadata. Exact string
@@ -530,49 +529,94 @@ pub fn language_menu_order(items: &mut [(&str, &str)], system: &str) {
 }
 
 pub fn text(key: &'static str) -> &'static str {
-    // BORAILIS: a product name in place of Aurora Viewer's (docs/borailis-hooks.md)
-    product(key, wrap(plain(current(), key)))
+    wrap(plain(current(), key))
 }
 
-// BORAILIS: a downstream build's own name in place of "Aurora Viewer" in the
+// BORAILIS: a downstream build's own name in place of Aurora's in the
 // interface (docs/borailis-hooks.md). None in Aurora's own build.
 static PRODUCT: OnceLock<(&'static str, &'static [&'static str])> = OnceLock::new();
-static PRODUCT_TEXTS: LazyLock<RwLock<HashMap<usize, &'static str>>> = LazyLock::new(Default::default);
-const AURORA_VIEWER: &str = "Aurora Viewer";
 
-/// A modified version's name: shown wherever a message says "Aurora Viewer",
-/// except in the messages of `keep` (those about Aurora itself: its team,
-/// its wiki, its privacy policy). Set once, at startup.
+/// A modified version's name: shown wherever a message says "Aurora Viewer"
+/// or "Aurora", except in the messages of `keep` (keys, or the start of keys
+/// ending with `*`: those about Aurora itself). Set once, before the first
+/// message is read. The names are replaced in the catalogs, never in what a
+/// message is given: a resident called Aurora keeps their name.
 pub fn set_product_name(name: &'static str, keep: &'static [&'static str]) {
     let _ = PRODUCT.set((name, keep));
 }
 
-fn product(key: &str, text: &'static str) -> &'static str {
-    let Some((name, keep)) = PRODUCT.get() else {
-        return text;
+/// A catalog's source under the product's name.
+fn branded(source: &str) -> std::borrow::Cow<'_, str> {
+    match PRODUCT.get() {
+        Some((name, keep)) => renamed_catalog(source, name, keep).into(),
+        None => source.into(),
+    }
+}
+
+fn renamed_catalog(source: &str, name: &str, keep: &[&str]) -> String {
+    let kept = |key: &str| {
+        keep.iter().any(|k| match k.strip_suffix('*') {
+            Some(start) => key.starts_with(start),
+            None => *k == key,
+        })
     };
-    if renamed(key, text, name, keep).is_none() {
-        return text;
+    let mut out = String::with_capacity(source.len());
+    let mut keeps = false;
+    for line in source.split_inclusive('\n') {
+        // a message starts at the first column; its other lines are indented
+        let mut value = 0;
+        if line.starts_with(|c: char| c.is_ascii_alphabetic())
+            && let Some((key, _)) = line.split_once('=')
+        {
+            value = key.len();
+            keeps = kept(key.trim_end());
+        }
+        if keeps || line.starts_with('#') {
+            out.push_str(line);
+        } else {
+            out.push_str(&line[..value]);
+            rename(&line[value..], name, &mut out);
+        }
     }
-    let at = text.as_ptr() as usize;
-    if let Some(done) = PRODUCT_TEXTS.read().unwrap_or_else(|e| e.into_inner()).get(&at) {
-        return done;
-    }
-    let done: &'static str = Box::leak(renamed(key, text, name, keep).unwrap_or_default().into_boxed_str());
-    PRODUCT_TEXTS.write().unwrap_or_else(|e| e.into_inner()).insert(at, done);
-    done
+    out
 }
 
-fn product_owned(key: &str, text: String) -> String {
-    match PRODUCT.get().and_then(|(name, keep)| renamed(key, &text, name, keep)) {
-        Some(done) => done,
-        None => text,
+/// `text` with `name` for "Aurora Viewer" and "Aurora". A name of something
+/// in the inventory or on disk (`#Aurora`, `/Aurora AO`, `\Aurora Viewer`,
+/// `~AuroraSelfTest`, `aurora-viewer.org`) stays, and the words before the
+/// name lose the elision or the "an" its vowel asked for.
+fn rename(text: &str, name: &str, out: &mut String) {
+    const AURORA: &str = "Aurora";
+    let mut rest = text;
+    while let Some(at) = rest.find(AURORA) {
+        let (before, after) = (&rest[..at], &rest[at + AURORA.len()..]);
+        out.push_str(before);
+        rest = after;
+        let part_of_a_name = before.ends_with(|c: char| c.is_ascii_alphanumeric() || matches!(c, '#' | '/' | '~' | '_'))
+            || (before.ends_with('\\'))
+            || after.starts_with(|c: char| c.is_ascii_digit() || matches!(c, '_' | '/' | '-') || (c.is_ascii_alphabetic() && c != 's'));
+        if part_of_a_name {
+            out.push_str(AURORA);
+            continue;
+        }
+        rest = after.strip_prefix(" Viewer").unwrap_or(after);
+        if !name.starts_with(|c: char| "AEIOUYHaeiouyh".contains(c)) {
+            // French: d’Aurora, qu’Aurora
+            for mark in ['\'', '’'] {
+                if out.strip_suffix(mark).is_some_and(|word| word.ends_with(['d', 'D', 'u'])) {
+                    out.truncate(out.len() - mark.len_utf8());
+                    out.push_str("e ");
+                }
+            }
+            // English: an Aurora update
+            if out.ends_with(" an ") || out.ends_with(" An ") {
+                out.truncate(out.len() - 2);
+                out.push(' ');
+            }
+        }
+        out.push_str(name);
     }
-}
-
-/// The message with `name` for "Aurora Viewer", `None` when it keeps its text.
-fn renamed(key: &str, text: &str, name: &str, keep: &[&str]) -> Option<String> {
-    (text.contains(AURORA_VIEWER) && !keep.contains(&key)).then(|| text.replace(AURORA_VIEWER, name))
+    out.push_str(rest);
 }
 
 /// Tea::setCurrency / setRegionCurrency: the symbol shown in place of "L$"
@@ -668,8 +712,7 @@ fn render(catalog: &Catalog, key: &str, args: &FluentArgs<'_>) -> Option<String>
 }
 
 pub fn format(key: &'static str, args: &FluentArgs<'_>) -> String {
-    // BORAILIS: a product name in place of Aurora Viewer's (docs/borailis-hooks.md)
-    product_owned(key, wrap_owned(format_catalog(current(), key, args)))
+    wrap_owned(format_catalog(current(), key, args))
 }
 
 pub fn format_in(language: &str, key: &'static str, args: &FluentArgs<'_>) -> String {
@@ -768,14 +811,42 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_product_name_replaces_aurora_viewer_except_in_kept_messages() {
-        let keep = ["about-aurora-team"];
-        assert_eq!(
-            renamed("exit-title", "Close Aurora Viewer?", "BorAIlis", &keep).as_deref(),
-            Some("Close BorAIlis?")
-        );
-        assert_eq!(renamed("about-aurora-team", "the Aurora Viewer team", "BorAIlis", &keep), None);
-        assert_eq!(renamed("ui-aurora-style", "Aurora style", "BorAIlis", &keep), None);
+    fn a_product_name_replaces_auroras_except_in_kept_messages_and_in_names() {
+        let renamed = |text: &str| renamed_catalog(text, "BorAIlis", &["about-team", "live-*"]);
+        for (text, want) in [
+            ("exit = Close Aurora Viewer?\n", "exit = Close BorAIlis?\n"),
+            (
+                "a = Quit Aurora, then\n    start Aurora.\n",
+                "a = Quit BorAIlis, then\n    start BorAIlis.\n",
+            ),
+            ("a = { \"Aurora Viewer \" }{ $v }\n", "a = { \"BorAIlis \" }{ $v }\n"),
+            ("a = Auroraは動作中です\n", "a = BorAIlisは動作中です\n"),
+            ("a = Auroras Fenster\n", "a = BorAIliss Fenster\n"),
+            (
+                "a = la fenêtre d’Aurora, ce qu'Aurora fait\n",
+                "a = la fenêtre de BorAIlis, ce que BorAIlis fait\n",
+            ),
+            ("a = an Aurora update\n", "a = a BorAIlis update\n"),
+            (
+                "about-team = Aurora Viewer team\n    of Aurora\n",
+                "about-team = Aurora Viewer team\n    of Aurora\n",
+            ),
+            ("live-x = Connect to Aurora\n", "live-x = Connect to Aurora\n"),
+            (
+                "# Aurora\na = #Aurora/Aurora AO, ~AuroraSelfTest\n",
+                "# Aurora\na = #Aurora/Aurora AO, ~AuroraSelfTest\n",
+            ),
+        ] {
+            assert_eq!(renamed(text), want);
+        }
+    }
+
+    #[test]
+    fn every_bundled_catalog_still_parses_under_another_name() {
+        for (code, source) in SOURCES {
+            let text = renamed_catalog(source, "BorAIlis", &[]);
+            assert!(FluentResource::try_new(text).is_ok(), "{code}");
+        }
     }
 
     fn fixture(code: &str, source: &str) -> Catalog {

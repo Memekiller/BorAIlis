@@ -18,6 +18,10 @@ const FOOTER_ROW: f32 = 30.0;
 /// The news beside the cards, from their top (`news_feed`). Returns true when
 /// "All news" was clicked: the caller opens the news dialog.
 pub fn sidebar(ctx: &Context, p: &Palette, icons: &Icons, info: &LoginInfo, card: Rect, width: f32, lowest: f32) -> bool {
+    // BORAILIS: no page of the Aurora project in this build (docs/borailis-hooks.md)
+    if !crate::branding::PROJECT_PAGES {
+        return false;
+    }
     let screen = ctx.content_rect();
     let left = screen.right() - 32.0 - width;
     // Both login layouts share the top-right actions: the news keep clear of
@@ -117,34 +121,43 @@ pub fn footer(ctx: &Context, p: &Palette, icons: &Icons, info: &LoginInfo, sideb
             }
         });
     }
+    // BORAILIS: no page of the Aurora project in this build (docs/borailis-hooks.md)
+    let pages = crate::branding::PROJECT_PAGES;
     let links = egui::Area::new(Id::unique("login_links"))
         .anchor(egui::Align2::LEFT_BOTTOM, Vec2::new(25.0, -20.0))
         .show(ctx, |ui| {
-            ui.label(
-                RichText::new(aurora_i18n::tr!("ui-login-join-the-community"))
-                    .size(11.5)
-                    .color(p.muted),
-            );
-            ui.add_space(4.0);
+            if pages {
+                ui.label(
+                    RichText::new(aurora_i18n::tr!("ui-login-join-the-community"))
+                        .size(11.5)
+                        .color(p.muted),
+                );
+                ui.add_space(4.0);
+            }
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
-                super::link_button(ui, p, "brand-discord-filled", "Discord", crate::links::DISCORD);
-                super::link_button(ui, p, "brand-github-filled", "GitHub", crate::links::GITHUB);
-                super::link_button(ui, p, "world-filled", aurora_i18n::tr!("ui-login-website"), crate::links::WEBSITE);
-                let bug = widgets::action_button(
-                    ui,
-                    p,
-                    "bug-filled",
-                    aurora_i18n::tr!("bug-title"),
-                    ActionKind::Caution,
-                    Vec2::new(0.0, 30.0),
-                );
-                if bug.clicked() {
-                    action = LoginAction::ReportBug;
-                } else if bug.secondary_clicked() {
-                    action = LoginAction::CopyVersion;
+                if pages {
+                    super::link_button(ui, p, "brand-discord-filled", "Discord", crate::links::DISCORD);
+                    super::link_button(ui, p, "brand-github-filled", "GitHub", crate::links::GITHUB);
+                    super::link_button(ui, p, "world-filled", aurora_i18n::tr!("ui-login-website"), crate::links::WEBSITE);
                 }
-                if !sidebar_visible
+                if crate::branding::NEW_ISSUE.is_some() {
+                    let bug = widgets::action_button(
+                        ui,
+                        p,
+                        "bug-filled",
+                        aurora_i18n::tr!("bug-title"),
+                        ActionKind::Caution,
+                        Vec2::new(0.0, 30.0),
+                    );
+                    if bug.clicked() {
+                        action = LoginAction::ReportBug;
+                    } else if bug.secondary_clicked() {
+                        action = LoginAction::CopyVersion;
+                    }
+                }
+                if pages
+                    && !sidebar_visible
                     && widgets::action_button(
                         ui,
                         p,

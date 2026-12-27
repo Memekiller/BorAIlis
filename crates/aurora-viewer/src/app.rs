@@ -22461,11 +22461,12 @@ impl App {
                 }
                 let status = ui::bars::StatusInfo {
                     location_hidden: self.world.rlva.has("showloc"),
-                    show_bug_report: if self.demo {
-                        ui::bars::demo::get().bug.unwrap_or(self.settings.show_bug_report)
-                    } else {
-                        self.settings.show_bug_report
-                    },
+                    show_bug_report: crate::branding::NEW_ISSUE.is_some()
+                        && if self.demo {
+                            ui::bars::demo::get().bug.unwrap_or(self.settings.show_bug_report)
+                        } else {
+                            self.settings.show_bug_report
+                        },
                     show_huds: self.settings.show_huds,
                     hud_keys: self.settings.keybinds.menu_keys(Action::ShowHuds),
                     hud_zoom: self.world.hud_zoom,
@@ -22735,10 +22736,12 @@ impl App {
                 let current_toolbar = self.settings.toolbar.get_or_insert_default();
                 let composed_now = current_toolbar.compose_top();
                 toolbar_migrated |= composed_now;
-                if composed_now && !self.settings.show_bug_report {
+                // BORAILIS: no bug button without a tracker (docs/borailis-hooks.md)
+                let bugs = self.settings.show_bug_report && crate::branding::NEW_ISSUE.is_some();
+                if composed_now && !bugs {
                     current_toolbar.top.retain(|button| button.command != "report_bug");
                 }
-                toolbar_migrated |= current_toolbar.set_bug_visible(layout, self.settings.show_bug_report);
+                toolbar_migrated |= current_toolbar.set_bug_visible(layout, bugs);
                 let mut demo_toolbar = None;
                 // AURORA_DEMO_TOOLBAR=custom|side|labels|right: the mockup's
                 // side bar, for this run only

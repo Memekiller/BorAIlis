@@ -299,6 +299,10 @@ pub(super) fn page(cx: &mut Cx) {
         );
     });
     // The project's privacy policy, on the website.
+    // BORAILIS: no page of the Aurora project in this build (docs/borailis-hooks.md)
+    if !crate::branding::PROJECT_PAGES {
+        return;
+    }
     cx.group(tr!("ui-options-your-data"), |cx| {
         let p = cx.p;
         cx.link_as("privacy.policy").row(

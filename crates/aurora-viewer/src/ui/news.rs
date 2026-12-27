@@ -135,7 +135,8 @@ impl Source {
             log::warn!("AURORA_NEWS_URL ignored: neither a server of this machine nor a folder of the Aurora Viewer repository");
         }
         let base = crate::links::NEWS_FEED;
-        (!base.is_empty()).then(|| Self {
+        // BORAILIS: no page of the Aurora project in this build (docs/borailis-hooks.md)
+        (crate::branding::PROJECT_PAGES && !base.is_empty()).then(|| Self {
             base: base.into(),
             loopback: false,
             cache: Some(crate::settings::cache_dir()),

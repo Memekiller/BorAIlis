@@ -111,14 +111,48 @@ pub const MODIFIED_NOTICE: Option<&str> = Some(
 #[cfg(not(feature = "borailis"))]
 pub const MODIFIED_NOTICE: Option<&str> = None;
 
-/// Messages that say "Aurora Viewer" about Aurora itself, which keep it:
-/// its team, its wiki, its privacy policy, the demo's sample link.
+/// Whether the login screen, the Help menu, Preferences and About show the
+/// Aurora project's own pages: its news, Discord, website, wiki and privacy
+/// policy. BorAIlis has none yet, and Aurora's don't speak for it.
+pub const PROJECT_PAGES: bool = !cfg!(feature = "borailis");
+
+/// Whether the Aurora team's avatars carry its mark: BorAIlis has no staff.
+pub const TEAM_MARK: bool = !cfg!(feature = "borailis");
+
+/// The code link's words where they are not the message's: BorAIlis links
+/// to the project it is made from, by its name.
+#[cfg(feature = "borailis")]
+pub const SOURCE_LABEL: Option<&str> = Some("Aurora Viewer");
+#[cfg(not(feature = "borailis"))]
+pub const SOURCE_LABEL: Option<&str> = None;
+
+/// Messages about Aurora itself, which keep its name (a key, or the start
+/// of keys): its team and its credits, its wiki and privacy policy, the
+/// ffmpeg it publishes, the inventory folder and the Blender and Maya
+/// plug-ins that carry its name, the northern lights, the demo's places.
 #[cfg(feature = "borailis")]
 const KEEP: &[&str] = &[
-    "nameplate-aurora-staff-tooltip",
+    "about-credits-*",
+    "nameplate-aurora-staff*",
+    "director-ffmpeg-pack-*",
+    "ui-weather-northern-lights-*",
+    "picker-aurora-tab",
+    "picker-empty-library",
+    "texture-library-*",
+    "livemesh-shape-connect",
+    "livemesh-token-refused",
+    "livemesh-summary-waiting",
+    "livemesh-empty-waiting-text",
+    "livemesh-step-connect-text",
+    "livemesh-maya-plugin",
+    "blender-live-maya-instructions",
+    "blender-live-instructions",
+    "app-aurora-elsewhere",
+    "common-aurora-demo",
+    "common-aurora-plaza",
+    "demo-*",
     "ui-bars-wiki",
     "ui-options-privacy-policy-hint",
-    "demo-aurora-viewer-developer",
     "notecard-markdown-demo",
 ];
 

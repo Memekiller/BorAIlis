@@ -136,7 +136,7 @@ pub fn release_notes(version: &str) -> Option<String> {
 /// its English labels).
 pub fn copy_text(sections: &[Section]) -> String {
     let version = aurora_version::version();
-    let mut out = format!("Aurora Viewer {version}\n");
+    let mut out = format!("{} {version}\n", crate::branding::NAME);
     if let Some(url) = release_notes(version) {
         out.push_str(&format!("Release notes: {url}\n"));
     }
@@ -307,8 +307,17 @@ fn hero(ui: &mut egui::Ui, p: &Palette, logo: Option<&egui::TextureHandle>) {
                 if let Some(url) = release_notes(aurora_version::version()) {
                     link(ui, p, "file-text-filled", aurora_i18n::tr!("about-release-notes"), &url);
                 }
-                link(ui, p, "brand-github-filled", "GitHub", crate::links::GITHUB);
-                link(ui, p, "world-filled", aurora_i18n::tr!("ui-login-website"), crate::links::WEBSITE);
+                // BORAILIS: no page of the Aurora project in this build (docs/borailis-hooks.md)
+                link(
+                    ui,
+                    p,
+                    "brand-github-filled",
+                    crate::branding::SOURCE_LABEL.unwrap_or("GitHub"),
+                    crate::links::GITHUB,
+                );
+                if crate::branding::PROJECT_PAGES {
+                    link(ui, p, "world-filled", aurora_i18n::tr!("ui-login-website"), crate::links::WEBSITE);
+                }
             });
         });
     });
@@ -390,7 +399,7 @@ fn licences(ui: &mut egui::Ui, p: &Palette, to_end: bool) {
                     ui,
                     p,
                     "brand-github-filled",
-                    aurora_i18n::tr!("about-source-code"),
+                    crate::branding::SOURCE_LABEL.unwrap_or_else(|| aurora_i18n::tr!("about-source-code")),
                     crate::links::GITHUB,
                 );
             });

@@ -65,7 +65,8 @@ pub fn is_staff(id: &Uuid) -> bool {
 /// The mark of `id`, if any: the Aurora team by key; Linden Lab by the
 /// legacy name of the cached avatar name (a display name can say anything).
 pub fn mark(world: &World, id: &Uuid) -> Option<Mark> {
-    if is_staff(id) {
+    // BORAILIS: no mark of the Aurora team in this build (docs/borailis-hooks.md)
+    if crate::branding::TEAM_MARK && is_staff(id) {
         return Some(Mark::Aurora);
     }
     let names = &world.social.avatar_names;
