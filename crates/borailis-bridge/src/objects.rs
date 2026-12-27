@@ -88,6 +88,17 @@ pub struct Props {
     pub perms: [u32; 5],
     pub sale_type: u8,
     pub sale_price: i32,
+    pub full: Option<FullProps>,
+}
+
+/// What only a selected object's properties tell (`get`'s `full`).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct FullProps {
+    pub creator_id: Uuid,
+    /// Unix seconds.
+    pub created: i64,
+    pub touch_name: String,
+    pub sit_name: String,
 }
 
 /// PERM_* as Ibasho's letters: M C T V (modify, copy, transfer, move).
@@ -156,6 +167,16 @@ impl ObjectView {
                 perms.insert(*k, perm_letters(v));
             }
             m.insert("perms", perms);
+            if let Some(f) = &p.full {
+                m.insert("creator_id", f.creator_id);
+                m.insert("created", f.created as i32);
+                if !f.touch_name.is_empty() {
+                    m.insert("touch_name", f.touch_name.clone());
+                }
+                if !f.sit_name.is_empty() {
+                    m.insert("sit_name", f.sit_name.clone());
+                }
+            }
             // only an object that is for sale says so
             if p.sale_type != 0 {
                 let mut sale = Llsd::new_map();
@@ -200,8 +221,12 @@ impl PropCache {
             .map(|(_, p)| p)
     }
 
-    pub fn put(&mut self, id: Uuid, props: Props, now: Instant) {
+    /// A family answer after a full one keeps what only the full one told.
+    pub fn put(&mut self, id: Uuid, mut props: Props, now: Instant) {
         self.asked.remove(&id);
+        if props.full.is_none() {
+            props.full = self.answers.get(&id).and_then(|(_, p)| p.full.clone());
+        }
         self.answers.insert(id, (now, props));
         if self.answers.len() > 4096 {
             self.answers.retain(|_, (at, _)| now.saturating_duration_since(*at) < KEEP);
@@ -245,6 +270,12 @@ pub struct PendingQuery {
     pub nearby: bool,
     pub query: Option<String>,
     pub limit: usize,
+    /// `get`'s `children`: each linkset's prims with it.
+    pub children: bool,
+    /// `get`'s `full`: what only a selected object tells.
+    pub full: bool,
+    /// Selected for that, to let go of once answered.
+    pub selected: Vec<Uuid>,
 }
 
 #[cfg(test)]

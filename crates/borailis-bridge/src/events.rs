@@ -113,6 +113,27 @@ pub enum Event {
     Autopilot {
         success: bool,
     },
+    /// L$ that came in or went out.
+    Money {
+        balance: i32,
+        amount: i32,
+        /// The transaction's type (MoneyData TransactionType).
+        kind: i32,
+        source: Uuid,
+        dest: Uuid,
+        incoming: bool,
+        item: String,
+        desc: String,
+    },
+    /// A new object answered one of our create, rez or duplicate requests.
+    ObjectCreated {
+        id: Uuid,
+        local_id: u32,
+        pos: [f32; 3],
+        modify_error: Option<String>,
+    },
+    /// An answer to `IbashoObjects request`: the object, as `get` tells it.
+    ObjectProperties(Llsd),
     Refused(Refusal),
 }
 
@@ -214,6 +235,45 @@ impl Event {
             }
             Event::Autopilot { success } => {
                 m.insert("success", *success);
+            }
+            Event::Money {
+                balance,
+                amount,
+                kind,
+                source,
+                dest,
+                incoming,
+                item,
+                desc,
+            } => {
+                m.insert("event", "money");
+                m.insert("balance", *balance);
+                m.insert("amount", *amount);
+                m.insert("type", *kind);
+                m.insert("source_id", *source);
+                m.insert("dest_id", *dest);
+                m.insert("dir", if *incoming { "in" } else { "out" });
+                m.insert("item", item.clone());
+                m.insert("desc", desc.clone());
+            }
+            Event::ObjectCreated {
+                id,
+                local_id,
+                pos,
+                modify_error,
+            } => {
+                m.insert("event", "object_created");
+                m.insert("id", *id);
+                m.insert("local_id", *local_id);
+                m.insert("pos", vec3(*pos));
+                m.insert("requested", true);
+                if let Some(e) = modify_error {
+                    m.insert("modify_error", e.clone());
+                }
+            }
+            Event::ObjectProperties(object) => {
+                m = object.clone();
+                m.insert("event", "object_properties");
             }
             Event::Refused(r) => return r.event(),
         }

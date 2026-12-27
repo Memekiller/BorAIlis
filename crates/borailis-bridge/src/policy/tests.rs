@@ -11,7 +11,7 @@ const IN_WORLD: Gate = Gate {
 fn unknown_and_unserved_ops_are_refused_by_the_allowlist() {
     let r = check_request("LLWindow", "keyDown", IN_WORLD).expect_err("refused");
     assert_eq!(r.rule, Rule::Allowlist);
-    let r = check_request("IbashoAgent", "pay", IN_WORLD).expect_err("refused");
+    let r = check_request("IbashoAgent", "streamUI", IN_WORLD).expect_err("refused");
     assert_eq!((r.rule, r.reason.as_str()), (Rule::Allowlist, registry::NOT_IMPLEMENTED));
     assert_eq!(check_request("LLAgent", "requestTouch", IN_WORLD), Ok(()));
 }

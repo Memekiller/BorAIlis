@@ -1,3 +1,14 @@
+// Original copyright notices of the code this file ports or follows, from
+// Firestorm's sources (indra/):
+//   [Firestorm] newview/llagentlistener.cpp
+//     Copyright (C) 2010, Linden Research, Inc.
+//     originally LGPL 2.1 only
+// Firestorm's changes to these sources: Copyright (C) The Phoenix Firestorm
+// Project, Inc. Translated to Rust and modified by the BorAIlis contributors
+// (a modified version of Aurora Viewer) from December 2026 on (dates in the
+// Git history). LGPL 2.1 code is distributed here under GPL-3.0-or-later.
+// See NOTICE.md.
+
 //! The served ops' arguments, parsed and bounded before anything reaches
 //! the viewer. Argument names and defaults follow Ibasho's API
 //! (viewer/README.md) and Linden Lab's listeners (LLAgentListener,
@@ -8,6 +19,10 @@
 
 use aurora_llsd::Llsd;
 use uuid::Uuid;
+
+pub mod items;
+pub mod make;
+pub mod world;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ImTarget {
@@ -152,6 +167,7 @@ pub enum Op {
     },
     Names {
         ids: Vec<Uuid>,
+        timeout: f32,
     },
     Friends,
     Sessions,
@@ -170,6 +186,9 @@ pub enum Op {
         top: Option<f32>,
         depth: f32,
     },
+    World(world::WorldOp),
+    Item(items::ItemOp),
+    Make(make::MakeOp),
     /// IbashoAgent clickAt (BorAIlis's own).
     ClickAt(ClickArgs),
     StopAutoPilot,
@@ -244,7 +263,12 @@ pub fn parse(pump: &str, op: &str, a: &Llsd) -> Option<ArgResult<Op>> {
         ("LLStartUp", "getStateTable") => Ok(Op::GetStateTable),
         ("LLAppViewer", "requestQuit") => Ok(Op::Quit { force: false }),
         ("LLAppViewer", "forceQuit") => Ok(Op::Quit { force: true }),
-        ("IbashoAgent", "names") => uuids(a, "ids").map(|ids| Op::Names { ids }),
+        ("IbashoAgent", "names") => uuids(a, "ids").and_then(|ids| {
+            Ok(Op::Names {
+                ids,
+                timeout: timeout(a, 5.0)?,
+            })
+        }),
         ("IbashoAgent", "friends") => Ok(Op::Friends),
         ("IbashoIM", "sessions") => Ok(Op::Sessions),
         ("LLAgent", "getGroups") => Ok(Op::GetGroups),
@@ -262,7 +286,12 @@ pub fn parse(pump: &str, op: &str, a: &Llsd) -> Option<ArgResult<Op>> {
         ("LLAgent", "startFollowPilot") => uuid(a, "leader_id").map(|leader| Op::FollowPilot { leader }),
         ("LLAgent", "getAutoPilot") => Ok(Op::GetAutoPilot),
         ("LLAgent", "getNearbyAvatarsList") => num_or(a, "dist", 64.0, 0.0, 4096.0).map(|dist| Op::NearbyAvatars { dist }),
-        _ => return None,
+        _ => {
+            return world::parse(pump, op, a)
+                .map(|r| r.map(Op::World))
+                .or_else(|| items::parse(pump, op, a).map(|r| r.map(Op::Item)))
+                .or_else(|| make::parse(pump, op, a).map(|r| r.map(Op::Make)));
+        }
     })
 }
 
@@ -646,6 +675,32 @@ fn uuid(a: &Llsd, key: &str) -> ArgResult<Uuid> {
         Llsd::Undef => Err(format!("{key} is needed")),
         _ => Err(format!("{key} must be an id")),
     }
+}
+
+/// Text that may be empty; `None` when it isn't there.
+fn optional(a: &Llsd, key: &str, max: usize) -> ArgResult<Option<String>> {
+    match a.get(key) {
+        Llsd::Undef => Ok(None),
+        Llsd::String(s) if s.len() > max => Err(format!("{key} is over {max} bytes")),
+        Llsd::String(s) => Ok(Some(s.clone())),
+        _ => Err(format!("{key} must be text")),
+    }
+}
+
+/// An id where nil (or "") means none.
+fn uuid_or_nil(a: &Llsd, key: &str) -> ArgResult<Uuid> {
+    match a.get(key) {
+        Llsd::Uuid(u) => Ok(*u),
+        Llsd::String(s) if s.is_empty() => Ok(Uuid::nil()),
+        Llsd::String(s) => Uuid::parse_str(s.trim()).map_err(|_| format!("{key} must be an id")),
+        Llsd::Undef => Err(format!("{key} is needed")),
+        _ => Err(format!("{key} must be an id")),
+    }
+}
+
+/// How long an answer from the grid is waited for, in seconds.
+fn timeout(a: &Llsd, default: f32) -> ArgResult<f32> {
+    num_or(a, "timeout", default, 0.1, 600.0)
 }
 
 fn uuids(a: &Llsd, key: &str) -> ArgResult<Vec<Uuid>> {

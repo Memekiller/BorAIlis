@@ -7,7 +7,8 @@
 //! Steps: listen to the event pumps, wait for STATE_STARTED, getID,
 //! getPosition, people, objects nearby, sendChat, a 2 s move with `wait`,
 //! sit on and touch the nearest object, stand, an IM to the nearest person,
-//! a refused op, then forceQuit.
+//! a refused op, then forceQuit. With `BORAILIS_PROBE_OPS=1`, also the later
+//! ops (`later_ops`), none of which spends anything.
 
 use aurora_llsd::{Llsd, llsd_map};
 use borailis_bridge::leap::{self, FrameReader, Message};
@@ -116,6 +117,57 @@ impl Probe {
     }
 }
 
+/// The ops after the MVP, those a demo can answer; an upload is only quoted.
+fn later_ops(p: &mut Probe) {
+    let s = Duration::from_secs;
+    let at = p.ask("LLAgent", "getPosition", Llsd::new_map(), s(10));
+    eprintln!("probe: position {at:?}");
+    for (pump, op, args) in [
+        ("IbashoAgent", "balance", Llsd::new_map()),
+        ("IbashoAgent", "parcel", Llsd::new_map()),
+        ("IbashoAgent", "attachPoints", Llsd::new_map()),
+        ("IbashoAgent", "wearables", Llsd::new_map()),
+        ("IbashoObjects", "selection", Llsd::new_map()),
+        ("IbashoAgent", "spectator", llsd_map! { "on" => true }),
+        ("IbashoAgent", "spectator", llsd_map! { "on" => false }),
+        ("IbashoAgent", "renderUI", llsd_map! { "visible" => false }),
+        ("IbashoAgent", "renderUI", llsd_map! { "visible" => true }),
+    ] {
+        p.ask(pump, op, args, s(15));
+    }
+    let made = p.ask(
+        "IbashoBuild",
+        "create",
+        llsd_map! { "shape" => "box", "name" => "Probe box", "hollow" => 0.3 },
+        s(25),
+    );
+    eprintln!("probe: made {made:?}");
+    let id = made.get("id").clone();
+    if !id.is_undef() {
+        p.ask(
+            "IbashoBuild",
+            "modify",
+            llsd_map! { "id" => id.clone(), "shape" => "torus", "fullbright" => true },
+            s(10),
+        );
+        p.ask("IbashoBuild", "take", llsd_map! { "ids" => Llsd::Array(vec![id]) }, s(10));
+    }
+    if let Some(path) = std::env::var_os("BORAILIS_PROBE_UPLOAD") {
+        let path = path.to_string_lossy().into_owned();
+        let quote = p.ask("IbashoAgent", "upload", llsd_map! { "path" => path, "quote" => true }, s(60));
+        eprintln!("probe: quote {quote:?}");
+    }
+    let outside = p.ask(
+        "IbashoAgent",
+        "upload",
+        llsd_map! { "path" => "/etc/hostname", "quote" => true },
+        s(10),
+    );
+    // that one is meant to fail
+    p.failures = p.failures.saturating_sub(u32::from(outside.has("error")));
+    eprintln!("probe: a file outside refused: {}", outside.has("error"));
+}
+
 fn main() {
     let mut p = Probe {
         stdin: std::io::stdin(),
@@ -203,6 +255,9 @@ fn main() {
     eprintln!("probe: own chat line heard: {}", chat_seen.is_some());
     let done = p.event("IbashoEvents", s(1), |d| d.get("event") == &Llsd::from("move_done"));
     eprintln!("probe: move_done seen: {}", done.is_some());
+    if std::env::var_os("BORAILIS_PROBE_OPS").is_some() {
+        later_ops(&mut p);
+    }
     eprintln!("probe: {} unexpected failures", p.failures);
     if std::env::var_os("BORAILIS_PROBE_STAY").is_none() {
         p.ask("LLAppViewer", "forceQuit", Llsd::new_map(), s(10));

@@ -85,7 +85,7 @@ fn served_ops_pass_bad_arguments_and_unserved_ops_are_answered() {
     assert_eq!(c.answer(good).expect("answer").get("id"), &Llsd::from("x"));
 
     let bad = c.post("LLAgent", llsd_map! { "op" => "requestTouch" });
-    let unserved = c.post("IbashoAgent", llsd_map! { "op" => "pay", "to" => "x", "amount" => 1 });
+    let unserved = c.post("IbashoAgent", llsd_map! { "op" => "streamUI" });
     let no_op = c.post("LLAgent", llsd_map! { "nope" => 1 });
     settle(&mut b, IN_WORLD);
     assert!(c.answer(bad).expect("answer").has("error"));
@@ -160,7 +160,7 @@ fn a_closed_client_closes_the_bridge() {
 fn unserved_ops_are_answered_without_a_refused_event() {
     let (mut b, mut c) = pair(BridgeSettings::default());
     let l = c.command("listen", llsd_map! { "source" => "IbashoEvents", "listener" => "l" });
-    let id = c.post("IbashoAgent", llsd_map! { "op" => "parcel" });
+    let id = c.post("IbashoAgent", llsd_map! { "op" => "streamUI" });
     let bad = c.post("LLWindow", llsd_map! { "op" => "keyDown" });
     settle(&mut b, IN_WORLD);
     assert!(c.answer(l).is_some());

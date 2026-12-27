@@ -78,6 +78,7 @@ impl Bridge {
     ) -> std::io::Result<Bridge> {
         // the sandbox's own folder for pictures, so a path in it can be checked
         let _ = std::fs::create_dir_all(paths.agent.join("shots"));
+        let _ = std::fs::create_dir_all(paths.agent.join("uploads"));
         let command = CommandPump::new();
         // our reply pump: what the child answers and listens on
         let hello = leap::Message {
@@ -176,7 +177,7 @@ impl Bridge {
             }
             Some(Ok(op)) => op,
         };
-        if let Op::SettingGet { key } = &op
+        if let Op::SettingGet { key } | Op::Make(ops::make::MakeOp::Toggle { key }) = &op
             && let Err(r) = policy::check_get(key)
         {
             self.refuse(&req.ticket, r);
@@ -200,6 +201,24 @@ impl Bridge {
                     return None;
                 }
             },
+            Op::Make(mut make) => {
+                let allowed = self.paths.upload_dirs(&self.settings);
+                for path in make.files() {
+                    match sandbox::upload_source(path, &allowed) {
+                        Ok(real) => *path = real,
+                        Err(reason) => {
+                            let r = Refusal {
+                                rule: Rule::Files,
+                                what: format!("{} {}", req.pump, req.op),
+                                reason,
+                            };
+                            self.refuse(&req.ticket, r);
+                            return None;
+                        }
+                    }
+                }
+                Op::Make(make)
+            }
             op => op,
         };
         if policy::counts_as_message(&op) && !self.state.messages.allows(unix_now(), self.settings.max_messages_per_day) {

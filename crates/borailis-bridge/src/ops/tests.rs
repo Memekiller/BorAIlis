@@ -14,7 +14,7 @@ fn err(pump: &str, op: &str, a: Llsd) -> String {
 #[test]
 fn unknown_pairs_are_not_parsed() {
     assert!(parse("LLWindow", "keyDown", &Llsd::new_map()).is_none());
-    assert!(parse("IbashoAgent", "pay", &Llsd::new_map()).is_none());
+    assert!(parse("IbashoAgent", "streamUI", &Llsd::new_map()).is_none());
 }
 
 #[test]

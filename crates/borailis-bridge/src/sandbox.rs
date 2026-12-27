@@ -4,6 +4,9 @@
 //! one of them, under a plain file name: no relative path, no subfolder, no
 //! `..`, no link. It is written beside its name and renamed over it, so a
 //! link put at that name is replaced, never followed.
+//!
+//! Uploads are read only from below the folders of `upload_dirs`, judged by
+//! where a file really is: a link out of them is refused.
 
 use std::path::{Component, Path, PathBuf};
 
@@ -60,6 +63,40 @@ pub fn write_beside(target: &Path, bytes: &[u8]) -> std::io::Result<()> {
         let _ = std::fs::remove_file(&tmp);
     }
     result
+}
+
+/// The most an uploaded file may weigh.
+pub const MAX_UPLOAD_BYTES: u64 = 256 * 1024 * 1024;
+
+/// The real place of the file to upload at `requested`: a plain file below
+/// one of `allowed`, whatever links lead there.
+pub fn upload_source(requested: &Path, allowed: &[PathBuf]) -> Result<PathBuf, String> {
+    if !requested.is_absolute() {
+        return Err("the file's path must be absolute".into());
+    }
+    // one answer for a missing file and one outside: the bridge tells
+    // nothing of the rest of the disk
+    let outside = || {
+        format!(
+            "{} is not a file in the folders named in agent-bridge.json (upload_dirs)",
+            requested.display()
+        )
+    };
+    let real = requested.canonicalize().map_err(|_| outside())?;
+    let inside = allowed
+        .iter()
+        .any(|dir| dir.canonicalize().is_ok_and(|d| real != d && real.starts_with(&d)));
+    if !inside {
+        return Err(outside());
+    }
+    let meta = std::fs::metadata(&real).map_err(|_| outside())?;
+    if !meta.is_file() {
+        return Err(outside());
+    }
+    if meta.len() > MAX_UPLOAD_BYTES {
+        return Err(format!("the file is over {} MB", MAX_UPLOAD_BYTES >> 20));
+    }
+    Ok(real)
 }
 
 #[cfg(test)]
@@ -123,6 +160,34 @@ mod tests {
         assert!(picture_target(&d.join("way/shots/a.bmp"), std::slice::from_ref(&shots)).is_ok());
         // d/way is d, not allowed
         assert!(picture_target(&d.join("way/a.bmp"), std::slice::from_ref(&shots)).is_err());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn uploads_are_read_only_from_below_their_folders() {
+        let d = temp();
+        let uploads = d.join("uploads");
+        std::fs::create_dir_all(uploads.join("upload-1/0")).expect("dirs");
+        let inside = uploads.join("upload-1/0/a.png");
+        std::fs::write(&inside, b"x").expect("write");
+        let secret = d.join("secret.png");
+        std::fs::write(&secret, b"x").expect("write");
+        std::os::unix::fs::symlink(&secret, uploads.join("link.png")).expect("link");
+        let allowed = std::slice::from_ref(&uploads);
+        assert_eq!(upload_source(&inside, allowed), inside.canonicalize().map_err(|e| e.to_string()));
+        for bad in [
+            secret.clone(),
+            uploads.join("link.png"),
+            uploads.join("../secret.png"),
+            uploads.join("upload-1"),
+            uploads.clone(),
+            uploads.join("none.png"),
+            PathBuf::from("uploads/upload-1/0/a.png"),
+        ] {
+            assert!(upload_source(&bad, allowed).is_err(), "{}", bad.display());
+        }
+        assert!(upload_source(&inside, &[]).is_err());
         let _ = std::fs::remove_dir_all(&d);
     }
 }

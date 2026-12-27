@@ -15,6 +15,7 @@
 //!   or the login.
 
 use crate::ops::Op;
+use crate::ops::world::WorldOp;
 use crate::registry;
 use aurora_llsd::Llsd;
 
@@ -143,6 +144,14 @@ pub fn counts_as_message(op: &Op) -> bool {
     match op {
         Op::SendChat { channel, .. } => *channel == 0,
         Op::ImSend { .. } => true,
+        // offers and requests travel as IMs too
+        Op::World(w) => matches!(
+            w,
+            WorldOp::Conference { message: Some(_), .. }
+                | WorldOp::OfferFriendship { .. }
+                | WorldOp::OfferTeleport { .. }
+                | WorldOp::RequestTeleport { .. }
+        ),
         _ => false,
     }
 }
