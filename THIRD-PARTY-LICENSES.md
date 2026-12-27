@@ -562,6 +562,7 @@ The other components (ported code, native libraries, assets) are in
 | toml_datetime 1.1.2+spec-1.1.0 | MIT OR Apache-2.0 |
 | toml_edit 0.25.16+spec-1.1.0 | MIT OR Apache-2.0 |
 | toml_parser 1.1.4+spec-1.1.0 | MIT OR Apache-2.0 |
+| toml_writer 1.2.0+spec-1.1.0 | MIT OR Apache-2.0 |
 | tower 0.5.3 | MIT |
 | tower-http 0.6.11 | MIT |
 | tower-layer 0.3.3 | MIT |
@@ -5201,7 +5202,7 @@ Used by: fluent-bundle 0.16.0, fluent-syntax 0.12.0, intl-memoizer 0.5.3
 
 ### Apache License 2.0
 
-Used by: env_logger 0.11.12, toml_datetime 1.1.2+spec-1.1.0, toml_edit 0.25.16+spec-1.1.0, toml_parser 1.1.4+spec-1.1.0
+Used by: env_logger 0.11.12, toml_datetime 1.1.2+spec-1.1.0, toml_edit 0.25.16+spec-1.1.0, toml_parser 1.1.4+spec-1.1.0, toml_writer 1.2.0+spec-1.1.0
 
 ````text
                                  Apache License

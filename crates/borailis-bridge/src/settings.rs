@@ -33,6 +33,10 @@ pub struct BridgeSettings {
     /// The folders uploads are read from, their subfolders included: empty
     /// = BorAIlis's own `agent/uploads`. Only the person sets them.
     pub upload_dirs: Vec<PathBuf>,
+    /// Ibasho's folder (the one with config.toml), for the control panel:
+    /// none = `~/Ibasho`. Another agent is another folder. Only the person
+    /// sets it: the panel starts the Python found there.
+    pub ibasho_home: Option<PathBuf>,
 }
 
 impl Default for BridgeSettings {
@@ -46,6 +50,7 @@ impl Default for BridgeSettings {
             spectator: false,
             shots_dirs: Vec::new(),
             upload_dirs: Vec::new(),
+            ibasho_home: None,
         }
     }
 }

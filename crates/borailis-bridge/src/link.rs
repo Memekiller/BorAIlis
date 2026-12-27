@@ -53,7 +53,14 @@ impl Link {
             return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "empty --leap command"));
         };
         let mut cmd = Command::new(program);
-        cmd.args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        cmd.args(args);
+        Link::spawn_command(cmd, handshake)
+    }
+
+    /// Start `cmd` (program, arguments and environment set by the caller) as
+    /// the child and greet it.
+    pub fn spawn_command(mut cmd: Command, handshake: Message) -> std::io::Result<Link> {
+        cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
         no_console(&mut cmd);
         let mut child = cmd.spawn()?;
         let (Some(stdin), Some(stdout), Some(stderr)) = (child.stdin.take(), child.stdout.take(), child.stderr.take()) else {
@@ -217,14 +224,14 @@ pub fn split_command(line: &str) -> Vec<String> {
 }
 
 #[cfg(windows)]
-fn no_console(cmd: &mut Command) {
+pub(crate) fn no_console(cmd: &mut Command) {
     use std::os::windows::process::CommandExt;
     // CREATE_NO_WINDOW: a console child (python.exe) opens no window
     cmd.creation_flags(0x0800_0000);
 }
 
 #[cfg(not(windows))]
-fn no_console(_cmd: &mut Command) {}
+pub(crate) fn no_console(_cmd: &mut Command) {}
 
 #[cfg(test)]
 mod tests {

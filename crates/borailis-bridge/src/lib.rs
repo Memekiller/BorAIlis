@@ -11,6 +11,7 @@
 //! rules and the message count are all here.
 
 pub mod command;
+pub mod control;
 pub mod counters;
 pub mod events;
 pub mod fake_client;
@@ -67,6 +68,17 @@ impl Bridge {
     /// Start the `--leap` child and greet it.
     pub fn start(command_line: &str, settings: BridgeSettings, state: BridgeState, paths: Paths) -> std::io::Result<Bridge> {
         Bridge::with_link(settings, state, paths, |hello| Link::spawn(command_line, hello))
+    }
+
+    /// Start a child the caller prepared (the control panel's link to
+    /// Ibasho's daemon, `control::LinkSpec`) and greet it.
+    pub fn start_command(
+        command: std::process::Command,
+        settings: BridgeSettings,
+        state: BridgeState,
+        paths: Paths,
+    ) -> std::io::Result<Bridge> {
+        Bridge::with_link(settings, state, paths, |hello| Link::spawn_command(command, hello))
     }
 
     /// The same over a link the caller makes from the handshake (tests).
