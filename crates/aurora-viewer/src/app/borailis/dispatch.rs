@@ -1,7 +1,22 @@
+// Original copyright notices of the code this file ports or follows, from
+// Firestorm's sources (indra/):
+//   [Firestorm] newview/llagentlistener.cpp
+//     Copyright (C) 2010, Linden Research, Inc.
+//     originally LGPL 2.1 only
+//   [Firestorm] newview/llimview.cpp
+//     Copyright (C) 2010, Linden Research, Inc.
+//     originally LGPL 2.1 only
+// Firestorm's changes to these sources: Copyright (C) The Phoenix Firestorm
+// Project, Inc. Translated to Rust and modified by the BorAIlis contributors
+// (a modified version of Aurora Viewer) from December 2026 on (dates in the
+// Git history). LGPL 2.1 code is distributed here under GPL-3.0-or-later.
+// See NOTICE.md.
+
 //! The ops `borailis_bridge` lets through, carried out by the viewer's own
 //! paths.
 
 use super::super::App;
+use aurora_net::build::BuildCmd;
 use aurora_net::{NetCommand, TouchSurface};
 use borailis_bridge::events::{Event, MoveEnd, SessionType, Whereabouts, vec3};
 use borailis_bridge::movement::{Ended, heading_of_yaw};
@@ -132,12 +147,18 @@ impl App {
                     nearby: true,
                     query: a.query,
                     limit: a.limit,
+                    children: false,
+                    full: false,
+                    selected: Vec::new(),
                 });
                 return;
             }
             Op::ObjectsGet(a) => {
                 let views = self.borailis_object_views(true);
-                let (ids, missing): (Vec<Uuid>, Vec<Uuid>) = a.ids.iter().partition(|id| views.iter().any(|v| v.id == **id));
+                let (ids, missing): (Vec<Uuid>, Vec<Uuid>) = a
+                    .ids
+                    .iter()
+                    .partition(|id| views.iter().any(|v| v.id == **id) || self.borailis_prim_view(id).is_some());
                 self.agent_bridge.queries.push(PendingQuery {
                     ticket,
                     ids,
@@ -147,6 +168,9 @@ impl App {
                     nearby: false,
                     query: None,
                     limit: usize::MAX,
+                    children: a.children,
+                    full: a.full,
+                    selected: Vec::new(),
                 });
                 return;
             }
@@ -203,8 +227,6 @@ impl App {
             Op::ImSend { message, to } => self.borailis_im(message, to),
             Op::SettingGet { key } => self.borailis_setting_get(&key),
             Op::SettingSet { key, value } => self.borailis_setting_set(&key, value),
-            // nothing is forwarded yet (notifications are a later phase);
-            // the daemon's connect-time request is taken
             // taken by the bridge itself (borailis_bridge::Bridge::admit)
             Op::NotificationsForward { .. } => Llsd::new_map(),
             Op::NotificationRespond { id, response } => self.borailis_respond(&id, Some(&response)),
@@ -219,7 +241,22 @@ impl App {
                 m.insert("states", Llsd::Array(STATES.iter().map(|s| Llsd::from(*s)).collect()));
                 m
             }
-            Op::Names { ids } => self.borailis_names(&ids),
+            Op::Names { ids, timeout } => {
+                self.borailis_names(ticket, ids, timeout);
+                return;
+            }
+            Op::World(op) => match self.borailis_world_op(&ticket, op) {
+                Some(reply) => reply,
+                None => return,
+            },
+            Op::Item(op) => match self.borailis_item_op(&ticket, op) {
+                Some(reply) => reply,
+                None => return,
+            },
+            Op::Make(op) => match self.borailis_make_op(&ticket, op) {
+                Some(reply) => reply,
+                None => return,
+            },
             Op::Friends => self.borailis_friends(),
             Op::Sessions => self.borailis_sessions(),
             Op::GetGroups => {
@@ -537,26 +574,6 @@ impl App {
         Some(m)
     }
 
-    /// `names`: the names known now; unknown ones are asked for, and come
-    /// in a later call (they are left out of this answer).
-    fn borailis_names(&mut self, ids: &[Uuid]) -> Llsd {
-        let mut names = Llsd::new_map();
-        let mut unknown = Vec::new();
-        for id in ids {
-            match self.borailis_name(id) {
-                Some(n) => names.insert(id.to_string(), n),
-                None => unknown.push(*id),
-            }
-        }
-        if !unknown.is_empty() {
-            self.send(NetCommand::RequestNames(unknown.clone()));
-            self.send(NetCommand::RequestDisplayNames(unknown));
-        }
-        let mut m = Llsd::new_map();
-        m.insert("names", names);
-        m
-    }
-
     fn borailis_friends(&self) -> Llsd {
         let list: Vec<Llsd> = self
             .world
@@ -609,13 +626,13 @@ impl App {
         m
     }
 
-    fn borailis_setting_get(&self, key: &str) -> Llsd {
+    pub(super) fn borailis_setting_get(&self, key: &str) -> Llsd {
         let Some(b) = self.agent_bridge.bridge.as_ref() else {
             return error("no agent bridge");
         };
         let value = match key {
             policy::MESSAGE_CAP => Llsd::from(b.settings.max_messages_per_day),
-            policy::SPECTATOR => Llsd::from(b.settings.spectator),
+            policy::SPECTATOR => Llsd::from(self.borailis_spectating()),
             policy::ALLOW_LAND => Llsd::from(b.settings.allow_land_buy),
             policy::ALLOW_CURRENCY => Llsd::from(b.settings.allow_currency_buy),
             policy::MATURITY => Llsd::from(self.world.agent_access().preferred as i32),
@@ -633,7 +650,7 @@ impl App {
         m
     }
 
-    fn borailis_setting_set(&mut self, key: &str, value: Llsd) -> Llsd {
+    pub(super) fn borailis_setting_set(&mut self, key: &str, value: Llsd) -> Llsd {
         let Some(b) = self.agent_bridge.bridge.as_ref() else {
             return error("no agent bridge");
         };
@@ -727,34 +744,82 @@ impl App {
                 None => o.position + offset,
             };
             let (prims, seated) = children.get(&(o.key.region, o.key.local_id)).cloned().unwrap_or_default();
-            let shape = if o.volume.is_mesh() {
-                "mesh"
-            } else if o.volume.sculpt.is_some() {
-                "sculpt"
-            } else {
-                "prim"
-            };
             out.push(ObjectView {
-                id: o.full_id,
-                local_id: o.key.local_id,
                 pos: [pos.x, pos.y, pos.z],
-                rot: [o.rotation.x, o.rotation.y, o.rotation.z, o.rotation.w],
-                scale: [o.scale.x, o.scale.y, o.scale.z],
                 dist: pos.distance(me),
-                shape,
                 prims: prims + 1,
                 seated,
-                text: o.text.clone(),
-                text_color: o.text_color,
-                flags: o.update_flags,
-                click_action: o.click_action,
                 attached_to,
                 attach_point,
                 hud: (31..=38).contains(&attach_point),
-                owner_id: o.owner_id,
+                ..prim_view(o)
             });
         }
         out
+    }
+
+    /// One prim of a linkset, in the agent's region's frame.
+    pub(super) fn borailis_prim_view(&self, id: &Uuid) -> Option<ObjectView> {
+        let idx = self.world.objects.index_of_uuid(id)?;
+        let o = self.world.objects.get(idx).filter(|o| !o.is_avatar())?;
+        let (pos, rot, _) = crate::scene::Scene::object_transform(&self.world, idx, Instant::now(), 0)?;
+        Some(ObjectView {
+            pos: [pos.x, pos.y, pos.z],
+            rot: [rot.x, rot.y, rot.z, rot.w],
+            dist: pos.distance(self.world.agent.position),
+            ..prim_view(o)
+        })
+    }
+
+    /// The prims under a root, for `get`'s `children`.
+    fn borailis_children(&self, id: &Uuid) -> Option<Llsd> {
+        let root = self.world.objects.index_of_uuid(id)?;
+        if crate::build::root_of(&self.world, root) != root {
+            return None;
+        }
+        let now = Instant::now();
+        let list = crate::build::family(&self.world, root)
+            .into_iter()
+            .skip(1)
+            .filter_map(|i| self.world.objects.get(i))
+            .filter_map(|o| {
+                Some(
+                    self.borailis_prim_view(&o.full_id)?
+                        .to_llsd(self.agent_bridge.props.get(&o.full_id, now)),
+                )
+            })
+            .collect();
+        Some(Llsd::Array(list))
+    }
+
+    /// `full`: only a selected object tells its creator and its texts, so
+    /// the ones still missing are selected until the answer (never one a
+    /// restriction keeps from being selected).
+    fn borailis_select_full(&mut self, q: &mut PendingQuery, now: Instant) {
+        if !q.full || !q.fetch || !q.selected.is_empty() {
+            return;
+        }
+        let missing: Vec<Uuid> = q
+            .ids
+            .iter()
+            .filter(|id| self.agent_bridge.props.get(id, now).is_none_or(|p| p.full.is_none()))
+            .copied()
+            .collect();
+        for id in missing {
+            let Some(idx) = self.world.objects.index_of_uuid(&id) else {
+                continue;
+            };
+            let Some(key) = self.world.objects.get(idx).map(|o| o.key) else {
+                continue;
+            };
+            if crate::build::selectable(&self.world, idx) {
+                q.selected.push(id);
+                self.send(NetCommand::Build(BuildCmd::Select {
+                    handle: key.region,
+                    local_ids: vec![key.local_id],
+                }));
+            }
+        }
     }
 
     /// Ask for the properties the waiting queries need, within the
@@ -782,8 +847,15 @@ impl App {
         let queries = std::mem::take(&mut self.agent_bridge.queries);
         let views = self.borailis_object_views(true);
         let mut keep = Vec::new();
-        for q in queries {
-            let complete = !q.fetch || q.ids.iter().all(|id| self.agent_bridge.props.get(id, now).is_some());
+        for mut q in queries {
+            self.borailis_select_full(&mut q, now);
+            let answered = |id: &Uuid| {
+                self.agent_bridge
+                    .props
+                    .get(id, now)
+                    .is_some_and(|p| p.full.is_some() || !q.selected.contains(id))
+            };
+            let complete = !q.fetch || q.ids.iter().all(answered);
             let timed_out = now >= q.deadline;
             if !complete && !timed_out {
                 keep.push(q);
@@ -791,7 +863,8 @@ impl App {
             }
             let mut list = Vec::new();
             for id in &q.ids {
-                let Some(v) = views.iter().find(|v| v.id == *id) else {
+                let prim = views.iter().find(|v| v.id == *id).cloned();
+                let Some(v) = prim.or_else(|| self.borailis_prim_view(id)) else {
                     continue;
                 };
                 let props = self.agent_bridge.props.get(id, now);
@@ -800,7 +873,13 @@ impl App {
                 {
                     continue;
                 }
-                list.push(v.to_llsd(props));
+                let mut m = v.to_llsd(props);
+                if q.children
+                    && let Some(children) = self.borailis_children(id)
+                {
+                    m.insert("children", children);
+                }
+                list.push(m);
                 if list.len() >= q.limit {
                     break;
                 }
@@ -813,9 +892,50 @@ impl App {
             if !q.missing.is_empty() {
                 m.insert("missing", Llsd::Array(q.missing.iter().map(|id| Llsd::Uuid(*id)).collect()));
             }
+            for id in &q.selected {
+                // not what the edit tool holds itself
+                if let Some(key) = self.borailis_object_key(id)
+                    && !self.build.selection.contains(&key)
+                {
+                    self.send(NetCommand::Build(BuildCmd::Deselect {
+                        handle: key.region,
+                        local_ids: vec![key.local_id],
+                    }));
+                }
+            }
             self.borailis_answer(&q.ticket, m);
         }
         self.agent_bridge.queries = keep;
+    }
+}
+
+/// What a prim's own update tells; its place in the world is the caller's.
+fn prim_view(o: &crate::world::objects::Object) -> ObjectView {
+    let shape = if o.volume.is_mesh() {
+        "mesh"
+    } else if o.volume.sculpt.is_some() {
+        "sculpt"
+    } else {
+        "prim"
+    };
+    ObjectView {
+        id: o.full_id,
+        local_id: o.key.local_id,
+        pos: [o.position.x, o.position.y, o.position.z],
+        rot: [o.rotation.x, o.rotation.y, o.rotation.z, o.rotation.w],
+        scale: [o.scale.x, o.scale.y, o.scale.z],
+        dist: 0.0,
+        shape,
+        prims: 1,
+        seated: Vec::new(),
+        text: o.text.clone(),
+        text_color: o.text_color,
+        flags: o.update_flags,
+        click_action: o.click_action,
+        attached_to: None,
+        attach_point: 0,
+        hud: false,
+        owner_id: o.owner_id,
     }
 }
 

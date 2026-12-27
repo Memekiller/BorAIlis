@@ -80,7 +80,8 @@ impl InventoryDrag {
 pub(super) struct InventoryDrop {
     command: BuildCmd,
     consume: Option<Uuid>,
-    selected: bool,
+    // BORAILIS: the agent's rez keeps the edit tool out (docs/borailis-hooks.md)
+    pub(super) selected: bool,
 }
 
 /// A drop an RLVa restriction refuses: the cursor says so, nothing else
@@ -175,7 +176,8 @@ pub(super) fn wearer(world: &World, idx: usize) -> Option<usize> {
     None
 }
 
-fn prepare(
+// BORAILIS: also the agent's rez (docs/borailis-hooks.md)
+pub(super) fn prepare(
     world: &World,
     id: Uuid,
     eye: Vec3,

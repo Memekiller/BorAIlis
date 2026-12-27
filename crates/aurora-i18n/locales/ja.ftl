@@ -18345,3 +18345,6 @@ import-li-reason-near = ダウンロードの重さで決まっています：�
 import-li-reason-download = ダウンロードの重さで決まっています：表示のためにビューアーが受信するデータです。
 import-li-reason-physics = 物理の重さで決まっています：衝突形状のシミュレーションが重くなっています。
 import-li-levels-head = ダウンロードの重さの内訳
+# BORAILIS: the agent bridge (docs/borailis-hooks.md)
+borailis-spectator-on = 観戦モードがオンです。このウィンドウはエージェントが操作し、マウスとキーボードは届きません。Ctrl+Alt+Shift+S で操作を取り戻せます。
+borailis-spectator-off = 観戦モードがオフです。マウスとキーボードがこのウィンドウで再び使えます。

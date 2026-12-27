@@ -251,6 +251,9 @@ fn relative_path(root: &Path, uri: &str) -> Result<PathBuf, AssetError> {
         .join(decoded)
         .canonicalize()
         .map_err(|_| AssetError::invalid("glTF resource not found"))?;
+    // BORAILIS: the agent's models stay in their folder (docs/borailis-hooks.md)
+    #[cfg(feature = "borailis")]
+    crate::app::borailis::confined(&target)?;
     Ok(target)
 }
 fn relative(root: &Path, uri: &str) -> Result<Vec<u8>, AssetError> {
@@ -266,7 +269,11 @@ fn collada_image_path(root: &Path, uri: &str) -> Result<PathBuf, AssetError> {
     }
     let path = PathBuf::from(decoded);
     if path.is_absolute() {
-        path.canonicalize().map_err(|_| AssetError::invalid("texture resource not found"))
+        let path = path.canonicalize().map_err(|_| AssetError::invalid("texture resource not found"))?;
+        // BORAILIS: the agent's models stay in their folder (docs/borailis-hooks.md)
+        #[cfg(feature = "borailis")]
+        crate::app::borailis::confined(&path)?;
+        Ok(path)
     } else {
         relative_path(root, raw)
     }
@@ -307,7 +314,8 @@ pub(super) fn local_image(pixels: DecodedImage, name: String) -> LocalImage {
         stored: None,
     }
 }
-pub(super) fn mesh_scene(
+// BORAILIS: also the agent's model uploads (docs/borailis-hooks.md)
+pub(crate) fn mesh_scene(
     path: &Path,
     data: &[u8],
     assume_meters: bool,

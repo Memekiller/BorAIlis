@@ -11,12 +11,24 @@
 //! chat bar's commands, gestures or rewrites, so a line from the agent can
 //! never run a viewer command.
 
+mod build;
 mod click;
 mod dispatch;
+mod items;
+mod money;
 mod notify;
 mod observe;
 mod optics;
+mod places;
+mod social;
+mod spectator;
+mod uploads;
+mod waits;
 mod walk;
+mod wearables;
+mod world;
+
+pub(crate) use uploads::confined;
 
 use super::App;
 use borailis_bridge::Bridge;
@@ -90,6 +102,8 @@ pub(crate) struct AgentBridge {
     tried: bool,
     props: PropCache,
     queries: Vec<PendingQuery>,
+    /// The ops waiting for the grid's answer.
+    waits: waits::Waits,
     pub(super) mover: Mover,
     /// The nearby chat's lines already reported: (token, next line number).
     chat_seen: Option<(u64, u64)>,
@@ -108,6 +122,16 @@ pub(crate) struct AgentBridge {
     face_target: Option<(f32, Instant)>,
     /// The notifications already forwarded.
     notified: std::collections::HashSet<u64>,
+    /// The L$ spent and the transactions to report.
+    money: money::Money,
+    /// The new objects already taken as one request's answer.
+    made: std::collections::HashSet<uuid::Uuid>,
+    /// `IbashoObjects request`: whose properties to report, and until when.
+    requested: Vec<(uuid::Uuid, Instant)>,
+    /// Spectator mode as switched since the start (None: as set).
+    spectator: Option<bool>,
+    /// The modifier keys, for spectator mode's own shortcut.
+    spectator_keys: winit::keyboard::ModifiersState,
     /// The autopilot under way last frame: its target and leader, for the
     /// LLAutopilot event when it ends.
     pilot: Option<Pilot>,
@@ -120,6 +144,7 @@ impl Default for AgentBridge {
             tried: false,
             props: PropCache::new(Instant::now()),
             queries: Vec::new(),
+            waits: Default::default(),
             mover: Mover::default(),
             chat_seen: None,
             state_posted: None,
@@ -129,6 +154,11 @@ impl Default for AgentBridge {
             views: Default::default(),
             face_target: None,
             notified: Default::default(),
+            money: Default::default(),
+            made: Default::default(),
+            requested: Vec::new(),
+            spectator: None,
+            spectator_keys: Default::default(),
             pilot: None,
         }
     }
@@ -182,6 +212,8 @@ impl App {
             self.agent_bridge.bridge = None;
             self.agent_bridge.mover.active = None;
             self.agent_bridge.queries.clear();
+            self.agent_bridge.waits.clear();
+            self.agent_bridge.requested.clear();
             self.agent_bridge.optics.clear();
             self.agent_bridge.views.clear();
             return;
@@ -196,6 +228,9 @@ impl App {
             self.borailis_dispatch(i);
         }
         self.borailis_queries();
+        self.borailis_requested();
+        self.borailis_waits();
+        self.borailis_money_events();
         self.borailis_optics();
         self.borailis_notifications();
         self.borailis_autopilot();

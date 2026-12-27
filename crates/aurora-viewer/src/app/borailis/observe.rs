@@ -8,7 +8,7 @@ use super::AgentBridge;
 use crate::world::{ChatKind, World};
 use aurora_net::NetEvent;
 use borailis_bridge::events::{Event, SessionType};
-use borailis_bridge::objects::Props;
+use borailis_bridge::objects::{FullProps, Props};
 use std::time::Instant;
 
 // IM dialogs (llinstantmessage.h)
@@ -39,6 +39,7 @@ impl AgentBridge {
         if self.bridge.is_none() {
             return;
         }
+        self.waits.observe(ev);
         match ev {
             NetEvent::ObjectProperties(list) => {
                 let now = Instant::now();
@@ -54,11 +55,18 @@ impl AgentBridge {
                             perms: [p.base_mask, p.owner_mask, p.group_mask, p.everyone_mask, p.next_owner_mask],
                             sale_type: p.sale_type,
                             sale_price: p.sale_price,
+                            full: p.full.then(|| FullProps {
+                                creator_id: p.creator_id,
+                                created: (p.creation_date / 1_000_000) as i64,
+                                touch_name: p.touch_name.clone(),
+                                sit_name: p.sit_name.clone(),
+                            }),
                         },
                         now,
                     );
                 }
             }
+            NetEvent::MoneyTransaction { .. } => self.money.observe(world.agent_id, ev),
             NetEvent::InstantMessage(im) => self.observe_im(world, im),
             NetEvent::TeleportFinished { .. } => self.heard.push(Event::Teleport {
                 success: true,

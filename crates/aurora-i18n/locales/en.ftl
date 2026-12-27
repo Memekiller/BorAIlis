@@ -18658,3 +18658,6 @@ import-li-reason-near = Set by the download: mostly the { $level } level, seen f
 import-li-reason-download = Set by the download: the data viewers stream to show it.
 import-li-reason-physics = Set by physics: its collision shape is heavy to simulate.
 import-li-levels-head = Where the download weight comes from
+# BORAILIS: the agent bridge (docs/borailis-hooks.md)
+borailis-spectator-on = Spectator mode is on: the agent has this window, and your mouse and keyboard don't reach it. Ctrl+Alt+Shift+S takes it back.
+borailis-spectator-off = Spectator mode is off: your mouse and keyboard work in this window again.

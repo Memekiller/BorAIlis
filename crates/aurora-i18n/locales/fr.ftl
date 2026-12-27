@@ -18673,3 +18673,6 @@ import-li-reason-near = Fixé par le téléchargement : surtout le niveau { $lev
 import-li-reason-download = Fixé par le téléchargement : les données que les viewers chargent pour l’afficher.
 import-li-reason-physics = Fixé par la physique : sa forme de collision est lourde à simuler.
 import-li-levels-head = D’où vient le poids du téléchargement
+# BORAILIS: the agent bridge (docs/borailis-hooks.md)
+borailis-spectator-on = Le mode spectateur est activé : l’agent a la main sur cette fenêtre, votre souris et votre clavier n’y agissent plus. Ctrl+Alt+Shift+S vous la rend.
+borailis-spectator-off = Le mode spectateur est désactivé : votre souris et votre clavier agissent de nouveau dans cette fenêtre.

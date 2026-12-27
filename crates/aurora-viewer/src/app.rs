@@ -16919,6 +16919,9 @@ impl App {
         let hidden = self.occluded || self.window_hidden.minimized(&gfx.window).unwrap_or(false);
         crate::window_show::tell_cover(&gfx.window);
         let cap = gaming_mode::cap(cap, self.gaming_mode_pauses() && !timed, hidden, self.outside.focused());
+        // BORAILIS: the daemon's frame caps (docs/borailis-hooks.md)
+        #[cfg(feature = "borailis")]
+        let cap = if timed { cap } else { self.borailis_cap(cap) };
         // the mode the window presents in, not the setting: Windows' DLSS
         // frame generation presents in the vsync-off mode whatever it says
         let vsync = presents_in_vsync(gfx.renderer.present_mode(), gfx.renderer.vsync());
@@ -29538,6 +29541,11 @@ impl ApplicationHandler for App {
         if self.retired_window.as_ref().is_some_and(|w| w.id() == id) && !matches!(event, WindowEvent::CloseRequested) {
             return;
         }
+        // BORAILIS: spectator mode (docs/borailis-hooks.md)
+        #[cfg(feature = "borailis")]
+        if self.borailis_window_event(&event) {
+            return;
+        }
         // an item in hand between two windows: the press of the click that
         // drops it, and what lets go of it, are no window's (outside/carry.rs)
         if self.carry_window_event(id, &event) {
@@ -30354,6 +30362,11 @@ impl ApplicationHandler for App {
     }
 
     fn device_event(&mut self, _el: &ActiveEventLoop, _id: winit::event::DeviceId, event: DeviceEvent) {
+        // BORAILIS: spectator mode (docs/borailis-hooks.md)
+        #[cfg(feature = "borailis")]
+        if self.borailis_device_event(&event) {
+            return;
+        }
         if let DeviceEvent::MouseMotion { delta } = event {
             // a remote desktop's or a tablet's position: its motion (raw_mouse.rs)
             let Some(crate::raw_mouse::Motion { delta, absolute }) = crate::raw_mouse::motion(delta) else {
