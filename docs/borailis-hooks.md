@@ -63,5 +63,22 @@ same commit.
 | `crates/aurora-viewer/src/ui/bars.rs` | `app::borailis::menu_row` after Preferences | The panel's menu row |
 | `crates/aurora-viewer/src/ui/login/chrome.rs` | `app::borailis::login_button` left of Accessibility | The panel's button before login |
 | `crates/aurora-i18n/locales/{en,fr,ja}.ftl` | `borailis-spectator-*`, `borailis-panel-*`, at the end | The notices of spectator mode, the control panel |
+| `crates/aurora-i18n/src/lib.rs` | `set_product_name`, `branded` where a catalogue is parsed | "Aurora Viewer" and "Aurora" become the product's name in every language, except the messages of `branding::KEEP`; what a message is given (a resident's name) is never changed |
+| `crates/aurora-viewer/src/ui/news.rs`, `ui/login/chrome.rs`, `ui/bars.rs`, `ui/options/pages/privacy.rs`, `ui/about.rs` | `branding::PROJECT_PAGES`, `SOURCE_LABEL`; the bug button needs `branding::NEW_ISSUE` | No news, Discord, website, wiki or privacy policy of the Aurora project; About links to Aurora Viewer by its name |
+| `crates/aurora-viewer/src/ui/login.rs`, `ui/login/carousel.rs`, `ui/about.rs` (tests) | expect `branding`'s name and pages | Follow the switches above |
+| `crates/aurora-viewer/src/app.rs` | no bug button in the top bar without `branding::NEW_ISSUE` | It did nothing |
+| `crates/aurora-viewer/src/world/staff.rs` | `mark` needs `branding::TEAM_MARK` for the Aurora team | BorAIlis has no staff |
+| `crates/aurora-viewer/src/ui/monitor/{memory,threads,subsystems}.rs`, `app/capture_360.rs`, `uninstall/system.rs` | the name from `branding` | Written there without a message |
 | `Cargo.lock`, `THIRD-PARTY-LICENSES.md` | `toml_writer` (with `toml_edit`'s writing side) | The control panel changes Ibasho's config.toml without losing its comments |
 | `crates/aurora-viewer/src/credentials.rs`, `desktop_entry.rs` (tests) | expect `branding`'s keyring names and `cli::DESKTOP_ID` | Follow the switches above |
+
+## Aurora's name that stays
+
+- The copyright and licence notices, the credits and "a modified version of
+  Aurora Viewer" in About: the GPL asks for them.
+- The inventory folder `#Aurora` (AO, library, interfaces) and the scripted
+  bridge `#Aurora Bridge`: an avatar that used either viewer keeps one set,
+  and other residents' viewers know the bridge by that name.
+- The Blender and Maya plug-ins, their panels and the steps that name them.
+- The web, media and ffmpeg packs, downloaded from Aurora's releases.
+- Code: crate names, `AURORA_*` variables, the program's file name.

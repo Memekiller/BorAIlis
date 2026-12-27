@@ -584,7 +584,7 @@ mod tests {
         ];
         let text = copy_text(&sections);
         let blocks: Vec<&str> = text.split("\n\n").collect();
-        assert!(blocks[0].starts_with(&format!("Aurora Viewer {}", aurora_version::version())));
+        assert!(blocks[0].starts_with(&format!("{} {}", crate::branding::NAME, aurora_version::version())));
         assert_eq!(
             blocks[1],
             format!(

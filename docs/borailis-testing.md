@@ -56,6 +56,13 @@ folder (`agent.name = "Aurora Demo"`, a non-Linden grid with a
 `login_uri`, its own ports) and a `keeper.claude` that stands in for Claude
 Code: the real one costs money.
 
+## A build to share
+
+`scripts/borailis-package.sh` (Linux, everything committed) makes a release
+build without this PC's paths and user name, and stops if one is left. It
+writes the viewer and its source to `.scratch/dist/`: give both, the GPL
+asks for the source.
+
 ## The probe, in demo mode
 
 `crates/borailis-bridge/examples/leap_probe.rs` is a LEAP child that walks

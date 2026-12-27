@@ -2171,21 +2171,27 @@ mod tests {
                 aurora_i18n::tr!("ui-login-join-the-community"),
                 aurora_i18n::tr!("ui-login-news"),
                 aurora_i18n::tr!("login-news-all"),
-                aurora_i18n::tr!("update-check"),
-                crate::ui::login::client_tagline(),
             ] {
+                // BORAILIS: none of the Aurora project's pages (docs/borailis-hooks.md)
+                assert_eq!(text_rect(&output, label).is_some(), crate::branding::PROJECT_PAGES, "{label}");
+            }
+            for label in [aurora_i18n::tr!("update-check"), crate::ui::login::client_tagline()] {
                 assert!(text_rect(&output, label).is_some(), "missing {label}");
             }
-            let area = |id| ctx.memory(|m| m.area_rect(egui::Id::unique(id))).expect("login area");
+            let area = |id| ctx.memory(|m| m.area_rect(egui::Id::unique(id)));
             let news = area("login_news");
+            let area = |id| area(id).expect("login area");
             for id in ["login_settings", "login_accessibility"] {
-                assert!(area(id).bottom() < news.top(), "{size:?}: {id} overlaps the news");
+                assert!(
+                    news.is_none_or(|news| area(id).bottom() < news.top()),
+                    "{size:?}: {id} overlaps the news"
+                );
             }
             // the version and its update state sit in the footer, beside or
             // just above Check for updates and Quit, under the news
             let (buttons, version) = (area("login_quit"), area("login_footer_version"));
             assert!(
-                news.bottom() < version.top().min(buttons.top()),
+                news.is_none_or(|news| news.bottom() < version.top().min(buttons.top())),
                 "{size:?}: the news reach the footer"
             );
             assert!(!version.intersects(buttons), "{size:?}: the version covers the buttons");
@@ -2195,8 +2201,8 @@ mod tests {
             spacing.push(beta.left() - alpha.left());
             let layout = super::super::layout::Layout::new(Rect::from_min_size(egui::Pos2::ZERO, size), 2);
             assert!(
-                text_rect(&output, aurora_i18n::tr!("ui-login-news")).expect("news column").left()
-                    > beta.left() + layout.card_width - f32::from(layout.margin)
+                text_rect(&output, aurora_i18n::tr!("ui-login-news"))
+                    .is_none_or(|news| news.left() > beta.left() + layout.card_width - f32::from(layout.margin))
             );
             let connect = text_rect(&output, aurora_i18n::tr!("ui-login-log-in")).expect("connect button");
             let add = text_rect(&output, aurora_i18n::tr!("login-accounts-add")).expect("add button");

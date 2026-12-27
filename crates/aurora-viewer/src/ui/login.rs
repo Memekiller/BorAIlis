@@ -2397,7 +2397,13 @@ mod tests {
                 );
                 output.textures_delta.clear();
             }
-            let (block, news, quit) = (rect("login_area"), rect("login_news"), rect("login_quit"));
+            let (block, quit) = (rect("login_area"), rect("login_quit"));
+            // BORAILIS: no news of the Aurora project (docs/borailis-hooks.md)
+            let news = if crate::branding::PROJECT_PAGES {
+                rect("login_news")
+            } else {
+                block
+            };
             assert!(block.top() >= BAR_GAP - 0.5, "{size:?}: the brand stays in the window ({block:?})");
             assert!(
                 block.bottom() <= quit.top(),
