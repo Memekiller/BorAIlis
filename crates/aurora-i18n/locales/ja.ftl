@@ -18436,3 +18436,7 @@ borailis-mind-title = { $name }の考え
 borailis-mind-thoughts = 考え
 borailis-mind-journal = 日記
 borailis-panel-mind = 考えと日記（ライブ）
+borailis-popout-stop-tip = { $name }は数分かけて作業を終えてから停止します。Ibashoも停止します。
+borailis-popout-stop-now-tip = { $name }の作業が終わるのを待たずに停止します。Ibashoも停止します。
+borailis-popout-stopping-why = { $name }は数分かけて記録を残します。その後、このウィンドウは閉じます。
+borailis-popout-closing = このウィンドウを閉じても{ $name }は停止しません。その後も起きて、上限の範囲で費用を使うことがあります。

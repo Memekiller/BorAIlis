@@ -26,6 +26,7 @@ mod observe;
 mod optics;
 mod panel;
 mod places;
+mod popout;
 mod retreat;
 mod social;
 mod spectator;
@@ -36,6 +37,7 @@ mod wearables;
 mod world;
 
 pub(crate) use control::{login_button, menu_row};
+pub(crate) use popout::helper as popout_helper;
 pub(crate) use uploads::confined;
 
 use super::App;
@@ -74,7 +76,7 @@ fn ignored_arg(a: &str, rest: &mut dyn Iterator<Item = String>) -> bool {
             login::ask();
             true
         }
-        "--multiple" => true,
+        "--multiple" | popout::ARG => true,
         "--set" => {
             let (name, value) = (rest.next(), rest.next());
             log::info!("agent bridge: --set {name:?} {value:?} ignored (no such setting in BorAIlis)");

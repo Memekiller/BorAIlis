@@ -49,6 +49,17 @@ folder. It writes there only through Ibasho's commands, and the five
 `app/borailis/{control,panel}.rs` (the viewer's). Nothing in it can be
 reached by an op: the agent can't start programs or raise its limits.
 
+### The control window that stays
+
+Ibasho's keeper outlives the viewer: the agent naps, or opens the viewer
+again. A hidden process started with the viewer (`--agent-controls`) notices
+when it is gone, closed or crashed, and shows a small window with the agent's
+state and its stop buttons if the keeper still runs. It goes when a viewer
+opens, or once the agent is off. Closing it stops nothing.
+
+`AURORA_DEMO_BORAILIS_POPOUT=<file.png>[,stop|,stop-now]` (with
+`BORAILIS_HOME`) takes a picture of it, then presses the button.
+
 ### The agent's own login
 
 `auto_login` in `agent-bridge.json` ("may open this viewer and log in by

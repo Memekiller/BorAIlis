@@ -73,6 +73,8 @@ pub(crate) struct Control {
     sidecar: Option<Sidecar>,
     /// Ibasho opened this window for a robot: its sidecar is to be started.
     pub(super) sidecar_due: bool,
+    /// The control window for when this one is gone.
+    watch: super::popout::Watch,
     demo: Vec<String>,
 }
 
@@ -98,13 +100,14 @@ impl Default for Control {
             error: None,
             sidecar: None,
             sidecar_due: false,
+            watch: Default::default(),
             demo: Vec::new(),
         }
     }
 }
 
 /// When the process started, None when there is none.
-fn process_started(pid: u32) -> Option<f64> {
+pub(super) fn process_started(pid: u32) -> Option<f64> {
     use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
     let pid = Pid::from_u32(pid);
     let mut s = System::new();
@@ -267,6 +270,15 @@ pub(crate) fn login_button(ctx: &egui::Context, p: &crate::theme::Palette, top: 
 impl App {
     /// Once a frame, linked or not (`borailis_frame`).
     pub(super) fn borailis_control(&mut self) {
+        // a demo has nothing to do with the person's own agent
+        if !self.demo || std::env::var_os("BORAILIS_HOME").is_some() {
+            let c = &mut self.agent_bridge.control;
+            c.load();
+            let folder = c.paths.as_ref().and_then(|p| p.state.parent());
+            let enabled = c.settings.as_ref().is_some_and(|s| s.enabled);
+            let ibasho = Ibasho::at(c.settings.as_ref().and_then(|s| s.ibasho_home.as_deref()));
+            c.watch.frame(folder, || enabled && ibasho.is_some_and(|i| i.config().is_file()));
+        }
         if std::mem::take(&mut self.agent_bridge.control.waiting_login) {
             self.borailis_after_login();
         }
@@ -547,6 +559,7 @@ impl App {
         match settings::save(&paths.settings, &s) {
             Ok(()) => {
                 c.settings = Some(s);
+                c.watch.looked = false;
                 if let Some(b) = self.agent_bridge.bridge.as_mut() {
                     change(&mut b.settings);
                 }

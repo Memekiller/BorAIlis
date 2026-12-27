@@ -70,12 +70,12 @@ pub(super) struct Panel {
     pub to_end: bool,
 }
 
-fn small(ui: &mut egui::Ui, text: impl Into<String>, color: Color32) {
+pub(super) fn small(ui: &mut egui::Ui, text: impl Into<String>, color: Color32) {
     ui.add(egui::Label::new(RichText::new(text).size(12.0).color(color)).wrap());
 }
 
 /// The state in one line, its colour, and what is behind it.
-fn headline(s: &Snapshot, view: &View, p: &Palette) -> (String, Color32, String) {
+pub(super) fn headline(s: &Snapshot, view: &View, p: &Palette) -> (String, Color32, String) {
     let name = s.config.name.as_str();
     if view.waiting_login {
         let avatar = s.config.avatar.as_str();
@@ -137,6 +137,16 @@ fn headline(s: &Snapshot, view: &View, p: &Palette) -> (String, Color32, String)
             p.violet_light,
             why.clone(),
         ),
+    }
+}
+
+/// "Today: about $x of $y".
+pub(super) fn usd_today(s: &Snapshot) -> String {
+    let (usd, cap) = (format!("{:.2}", s.spent.usd), s.config.keeper.usd_per_day);
+    if cap > 0.0 {
+        tr!("borailis-panel-usd-of", usd = usd, cap = format!("{cap:.2}"))
+    } else {
+        tr!("borailis-panel-usd", usd = usd)
     }
 }
 
@@ -290,17 +300,9 @@ impl Panel {
     fn spending(&mut self, ui: &mut egui::Ui, p: &Palette, view: &View, s: &Snapshot, out: &mut Vec<Action>) {
         widgets::section_header(ui, p, "coin-filled", tr!("borailis-panel-spending"));
         let (k, spent) = (&s.config.keeper, &s.spent);
-        let usd = format!("{:.2}", spent.usd);
         let hours = format!("{:.1}", spent.hours);
         let of = |cap: f64, digits: usize| (cap > 0.0).then(|| format!("{cap:.digits$}"));
-        small(
-            ui,
-            match of(k.usd_per_day, 2) {
-                Some(cap) => tr!("borailis-panel-usd-of", usd = usd, cap = cap),
-                None => tr!("borailis-panel-usd", usd = usd),
-            },
-            p.ink,
-        );
+        small(ui, usd_today(s), p.ink);
         if k.usd_per_day > 0.0 {
             let share = (spent.usd / k.usd_per_day) as f32;
             let tint = (share >= 0.9).then_some(p.warn);

@@ -18764,3 +18764,7 @@ borailis-mind-title = Les pensées de { $name }
 borailis-mind-thoughts = Pensées
 borailis-mind-journal = Journal
 borailis-panel-mind = Pensées et journal, en direct
+borailis-popout-stop-tip = { $name } a quelques minutes pour finir, puis s’arrête, et Ibasho aussi.
+borailis-popout-stop-now-tip = Sans attendre que { $name } ait fini. Ibasho s’arrête aussi.
+borailis-popout-stopping-why = { $name } a quelques minutes pour prendre des notes. Cette fenêtre se ferme ensuite.
+borailis-popout-closing = Fermer cette fenêtre n’arrête pas { $name } : son réveil et ses dépenses, dans ses limites, restent possibles.

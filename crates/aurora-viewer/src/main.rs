@@ -223,6 +223,11 @@ fn main() -> anyhow::Result<()> {
     if splash::helper()? {
         return Ok(());
     }
+    // BORAILIS: the control window that outlives the viewer (docs/borailis-hooks.md)
+    #[cfg(feature = "borailis")]
+    if app::borailis::popout_helper()? {
+        return Ok(());
+    }
     cli::get();
     // the stochastic transparency's measurement switches that weaken it
     // (AURORA_ST_GUARDS) are read by development builds alone

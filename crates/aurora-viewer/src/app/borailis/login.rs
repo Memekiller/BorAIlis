@@ -71,11 +71,18 @@ fn another_window() -> bool {
         return false;
     };
     let mut s = System::new();
-    let what = ProcessRefreshKind::nothing().with_exe(UpdateKind::Always).without_tasks();
+    let what = ProcessRefreshKind::nothing()
+        .with_exe(UpdateKind::Always)
+        .with_cmd(UpdateKind::Always)
+        .without_tasks();
     s.refresh_processes_specifics(ProcessesToUpdate::All, true, what);
-    s.processes()
-        .iter()
-        .any(|(pid, p)| pid.as_u32() != me && p.parent().is_none_or(|parent| parent.as_u32() != me) && p.exe() == Some(exe.as_path()))
+    s.processes().iter().any(|(pid, p)| {
+        pid.as_u32() != me
+            && p.parent().is_none_or(|parent| parent.as_u32() != me)
+            && p.exe() == Some(exe.as_path())
+            // the control window of a viewer that is gone
+            && !p.cmd().iter().any(|a| a == super::popout::ARG)
+    })
 }
 
 impl AgentBridge {

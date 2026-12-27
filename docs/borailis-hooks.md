@@ -23,6 +23,7 @@ same commit.
 | `crates/aurora-viewer/src/app.rs` | `self.borailis_hold_keys(&mut i, dt)` in `update_move_input`, after the Controls window's held keys | `IbashoAgent move` held like keys |
 | `crates/aurora-viewer/src/app/pathing.rs` | `walks_around` is true while the bridge is linked | The agent's walks and follows go round obstacles, whatever the setting |
 | `crates/aurora-viewer/src/autopilot.rs` | `mod borailis;` (`autopilot/borailis.rs`) | A walk to a coordinate with a stop distance, routed like the person's |
+| `crates/aurora-viewer/src/main.rs` | `app::borailis::popout_helper()` after `splash::helper()` | The control window that stays once the viewer is gone is a process of its own |
 | `crates/aurora-viewer/src/app/external_links.rs` | `ExternalLinks::ask_login` | Ibasho's `--autologin` goes through Aurora's own `--login` (`app/borailis/login.rs`) |
 | `crates/aurora-viewer/src/pathing/nav.rs` | `mod borailis;` (`pathing/nav/borailis.rs`) | A walk that stepped back plans afresh |
 | `crates/aurora-viewer/src/app/pathing.rs` | `pathing_forget` | The plan under way is dropped when the agent's walk steps back or sets off again |
@@ -68,7 +69,7 @@ same commit.
 | `crates/aurora-viewer/src/ui/bars.rs` | `menu_for_tests` | A test checks that every entry of `borailis-bridge/src/ops/menu.rs` `ALLOWED` is still in the menu: after a rebase, a failure there names an entry Aurora renamed or removed |
 | `crates/aurora-viewer/src/app.rs` | `agent_menu` beside `needs_commands` | The menu's catalogue is gathered while an agent's `menu` or `menuRun` waits for it |
 | `crates/aurora-viewer/src/ui/login/chrome.rs` | `app::borailis::login_button` left of Accessibility | The panel's button before login |
-| `crates/aurora-i18n/locales/{en,fr,ja}.ftl` | `borailis-spectator-*`, `borailis-panel-*`, `borailis-mind-*`, at the end | The notices of spectator mode, the control panel |
+| `crates/aurora-i18n/locales/{en,fr,ja}.ftl` | `borailis-spectator-*`, `borailis-panel-*`, `borailis-mind-*`, `borailis-popout-*`, at the end | The notices of spectator mode, the control panel |
 | `crates/aurora-i18n/src/lib.rs` | `set_product_name`, `branded` where a catalogue is parsed | "Aurora Viewer" and "Aurora" become the product's name in every language, except the messages of `branding::KEEP`; what a message is given (a resident's name) is never changed |
 | `crates/aurora-viewer/src/ui/news.rs`, `ui/login/chrome.rs`, `ui/bars.rs`, `ui/options/pages/privacy.rs`, `ui/about.rs` | `branding::PROJECT_PAGES`, `SOURCE_LABEL`; the bug button needs `branding::NEW_ISSUE` | No news, Discord, website, wiki or privacy policy of the Aurora project; About links to Aurora Viewer by its name |
 | `crates/aurora-viewer/src/ui/login.rs`, `ui/login/carousel.rs`, `ui/about.rs` (tests) | expect `branding`'s name and pages | Follow the switches above |
