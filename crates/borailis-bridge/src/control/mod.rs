@@ -10,6 +10,7 @@
 //! viewer's thread.
 
 pub mod config;
+pub mod mind;
 pub mod status;
 
 use std::io::Write;

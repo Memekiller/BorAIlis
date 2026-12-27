@@ -5,6 +5,7 @@
 
 use super::Ibasho;
 use super::config::{self, Config};
+use super::mind::{self, Mind};
 use chrono::{DateTime, Datelike, Local, TimeZone};
 use serde_json::Value;
 use std::io::{Read, Seek, SeekFrom};
@@ -104,6 +105,7 @@ pub struct Snapshot {
     pub data: PathBuf,
     pub keeper_log: Vec<String>,
     pub session_log: Vec<String>,
+    pub mind: Mind,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -130,8 +132,8 @@ fn string(v: &Value, key: &str) -> String {
     v.get(key).and_then(Value::as_str).unwrap_or_default().to_owned()
 }
 
-/// The last lines of a text file, without reading all of a long one.
-fn tail(path: &Path, lines: usize) -> Vec<String> {
+/// The end of a text file, without reading all of a long one.
+pub(super) fn tail_text(path: &Path) -> String {
     const MOST: u64 = 64 * 1024;
     let read = || -> std::io::Result<Vec<u8>> {
         let mut f = std::fs::File::open(path)?;
@@ -141,8 +143,12 @@ fn tail(path: &Path, lines: usize) -> Vec<String> {
         f.take(MOST).read_to_end(&mut b)?;
         Ok(b)
     };
-    let text = read().unwrap_or_default();
-    let text = String::from_utf8_lossy(&text);
+    String::from_utf8_lossy(&read().unwrap_or_default()).into_owned()
+}
+
+/// Its last lines.
+fn tail(path: &Path, lines: usize) -> Vec<String> {
+    let text = tail_text(path);
     let all: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
     all[all.len().saturating_sub(lines)..]
         .iter()
@@ -157,12 +163,13 @@ fn tail(path: &Path, lines: usize) -> Vec<String> {
         .collect()
 }
 
-fn latest_session(dir: &Path) -> Option<PathBuf> {
+/// The last file by name: they start with their date.
+pub(super) fn latest(dir: &Path, extension: &str) -> Option<PathBuf> {
     std::fs::read_dir(dir)
         .ok()?
         .flatten()
         .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|e| e == "log"))
+        .filter(|p| p.extension().is_some_and(|e| e == extension))
         .max_by(|a, b| a.file_name().cmp(&b.file_name()))
 }
 
@@ -358,9 +365,10 @@ impl Ibasho {
             session,
             notes: notes(&keeper_dir.join("notes.jsonl")),
             body: body(&agent_folder),
+            mind: mind::read(&keeper_dir.join("sessions"), &agent_folder),
             agent_folder,
             keeper_log: tail(&keeper_dir.join("keeper.log"), LOG_LINES),
-            session_log: latest_session(&keeper_dir.join("sessions"))
+            session_log: latest(&keeper_dir.join("sessions"), "log")
                 .map(|p| tail(&p, LOG_LINES))
                 .unwrap_or_default(),
             data,

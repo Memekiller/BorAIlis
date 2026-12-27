@@ -18757,3 +18757,7 @@ borailis-panel-memory = La mémoire de l’agent : { $folder }
 borailis-panel-folder = Un autre agent, c’est un autre dossier :
 borailis-panel-folder-used = Arrêtez Ibasho pour le changer.
 borailis-panel-folder-use = Utiliser ce dossier
+borailis-mind-title = Les pensées de { $name }
+borailis-mind-thoughts = Pensées
+borailis-mind-journal = Journal
+borailis-panel-mind = Pensées et journal, en direct

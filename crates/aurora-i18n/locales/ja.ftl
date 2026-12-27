@@ -18429,3 +18429,7 @@ borailis-panel-memory = エージェントの記憶：{ $folder }
 borailis-panel-folder = 別のエージェントは別のフォルダです：
 borailis-panel-folder-used = 変更するにはIbashoを停止してください。
 borailis-panel-folder-use = このフォルダを使う
+borailis-mind-title = { $name }の考え
+borailis-mind-thoughts = 考え
+borailis-mind-journal = 日記
+borailis-panel-mind = 考えと日記（ライブ）

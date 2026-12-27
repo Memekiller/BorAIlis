@@ -49,6 +49,11 @@ enum Report {
 pub(crate) struct Control {
     open: bool,
     panel: Panel,
+    /// The window on its thoughts and journal.
+    mind_open: bool,
+    mind: super::mind::MindWindow,
+    /// What had the keyboard when the windows were left out of a picture.
+    focus: Option<egui::Id>,
     tx: Sender<Report>,
     rx: Receiver<Report>,
     paths: Option<Paths>,
@@ -73,6 +78,9 @@ impl Default for Control {
         Control {
             open: false,
             panel: Panel::default(),
+            mind_open: false,
+            mind: Default::default(),
+            focus: None,
             tx,
             rx,
             paths: None,
@@ -236,7 +244,7 @@ impl App {
             self.borailis_report(report);
         }
         let c = &mut self.agent_bridge.control;
-        if c.open || c.waiting_login || c.stopping {
+        if c.open || c.mind_open || c.waiting_login || c.stopping {
             c.read();
         }
         // the keeper logs the avatar out as it ends; when it couldn't (it
@@ -369,8 +377,24 @@ impl App {
             crate::ui::widgets::open_floater(ctx, super::panel::WINDOW, &mut self.agent_bridge.control.open);
         }
         let demo = self.borailis_panel_demo(ctx);
-        if !self.agent_bridge.control.open || matches!(self.screen, Screen::Loading { .. }) || self.interface.ui_off {
+        let shown = self.agent_bridge.control.open || self.agent_bridge.control.mind_open;
+        if !shown || matches!(self.screen, Screen::Loading { .. }) || self.interface.ui_off {
             return;
+        }
+        // the agent asked for a picture with the interface: these windows are
+        // the person's, and come back once it is taken
+        if self.agent_bridge.optics.pictures_interface() {
+            let c = &mut self.agent_bridge.control;
+            c.focus = c.focus.or_else(|| ctx.memory(|m| m.focused()));
+            ctx.request_repaint();
+            return;
+        }
+        if let Some(id) = self.agent_bridge.control.focus.take() {
+            ctx.memory_mut(|m| {
+                if m.focused().is_none() {
+                    m.request_focus(id);
+                }
+            });
         }
         let linked = self.agent_bridge.active();
         let spectating = self.borailis_spectating();
@@ -381,6 +405,14 @@ impl App {
         let (Some(s), Some(i)) = (c.settings.clone(), c.ibasho()) else {
             return;
         };
+        if c.mind_open {
+            let s = c.status.as_ref().and_then(|s| s.as_ref().ok());
+            let name = s.map_or("…", |s| s.config.name.as_str());
+            c.mind.show(ctx, p, &mut c.mind_open, name, s.map(|s| &s.mind));
+        }
+        if !c.open {
+            return;
+        }
         let view = View {
             status: c.status.as_ref(),
             linked,
@@ -395,6 +427,10 @@ impl App {
         let mut actions = c.panel.show(ctx, p, &mut c.open, &view);
         actions.extend(demo);
         for a in actions {
+            if a == Action::Mind {
+                crate::ui::widgets::open_floater(ctx, super::mind::WINDOW, &mut self.agent_bridge.control.mind_open);
+                continue;
+            }
             self.borailis_panel_action(a);
         }
     }
@@ -440,6 +476,8 @@ impl App {
                     self.borailis_disconnect();
                 }
             }
+            // borailis_windows opens it
+            Action::Mind => {}
             Action::Spectator(on) => {
                 self.borailis_spectator(Some(on));
             }
@@ -469,7 +507,8 @@ impl App {
     /// `AURORA_DEMO_BORAILIS_PANEL=<step>[,<step>…]`: open the panel in demo
     /// mode, then press Start (`start`), send a note (`note`), save a daily
     /// limit (`save`) or press Stop (`stop`), each once the one before is
-    /// done; `bottom` scrolls to its end.
+    /// done; `bottom` scrolls to its end, `mind` and `journal` open the
+    /// window on its thoughts.
     fn borailis_panel_demo(&mut self, ctx: &egui::Context) -> Option<Action> {
         if !self.demo {
             return None;
@@ -490,6 +529,11 @@ impl App {
             "bottom" => {
                 c.panel.to_end = true;
                 None
+            }
+            "mind" => Some(Action::Mind),
+            "journal" => {
+                c.mind.tab = 1;
+                Some(Action::Mind)
             }
             "start" => Some(Action::Start),
             // once the keeper reports

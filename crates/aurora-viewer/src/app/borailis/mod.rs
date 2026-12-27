@@ -18,6 +18,7 @@ mod control;
 mod dispatch;
 mod items;
 mod menu;
+mod mind;
 mod money;
 mod notify;
 mod observe;

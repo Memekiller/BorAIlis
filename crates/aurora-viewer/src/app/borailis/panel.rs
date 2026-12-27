@@ -40,6 +40,8 @@ pub(super) enum Action {
     Save(KeeperEdit),
     Set(Switch, bool),
     Spectator(bool),
+    /// Open the window on its thoughts and journal.
+    Mind,
     /// Another Ibasho folder; None = the usual one.
     Home(Option<PathBuf>),
 }
@@ -426,6 +428,10 @@ impl Panel {
             }
             ui.add_space(4.0);
         }
+        if widgets::action_button(ui, p, "bulb-filled", tr!("borailis-panel-mind"), ActionKind::Flat, BUTTON).clicked() {
+            out.push(Action::Mind);
+        }
+        ui.add_space(4.0);
         for n in &s.notes {
             let who = if n.mine { tr!("borailis-panel-you") } else { name };
             let color = if n.mine { p.muted } else { p.ink };
@@ -548,6 +554,7 @@ mod tests {
             data: "/d".into(),
             keeper_log: Vec::new(),
             session_log: vec!["a line".into()],
+            mind: Default::default(),
         }
     }
 
