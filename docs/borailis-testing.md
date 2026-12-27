@@ -16,7 +16,16 @@ grids), `max_messages_per_day` (3000), `allow_currency_buy`,
 `allow_land_buy`, `spectator`, and `shots_dirs`: the folders the agent's
 pictures may be written to (the sandbox; default BorAIlis's own
 `agent/shots`). For Ibasho, name its pictures folder there,
-`~/Ibasho/data/shots` by default. A Preferences page for them is a later phase.
+`~/Ibasho/data/shots` by default. `upload_dirs`: the folders the agent's
+uploads may be read from (default BorAIlis's own `agent/uploads`). For
+Ibasho, name the folder its daemon copies them to,
+`~/Ibasho/data/state/uploads` by default. A Preferences page for them is a
+later phase.
+
+`spectator: true` starts with the person's mouse and keyboard kept out of
+the window; **Ctrl+Alt+Shift+S** gives them back. `IbashoAgent spectator`
+switches it for the run, never in the file. Closing, moving and resizing the
+window always work.
 
 `BORAILIS_HOME=<folder>` puts every bridge file under that folder instead
 (`config/agent-bridge.json`, `data/agent-bridge-state.json`, `data/agent/`),
@@ -35,7 +44,9 @@ BORAILIS_HOME=$PWD/.scratch/bridge/home BORAILIS_PROBE_OUT=$PWD/.scratch/bridge/
 ```
 
 Its summary lines (`probe: …`) are in the viewer's log; every request,
-answer and event is in the transcript. `BORAILIS_PROBE_STAY=1` keeps the
+answer and event is in the transcript. `BORAILIS_PROBE_OPS=1` adds
+the later ops (money, building, spectator, uploads; `BORAILIS_PROBE_UPLOAD=<file
+in the uploads folder>` is quoted, never sent), `BORAILIS_PROBE_STAY=1` keeps the
 viewer open at the end. The demo answers no object-property request, so
 `nearby` comes back with `timed_out` and no names there.
 
@@ -102,10 +113,20 @@ logins, apart from Aurora's, so the first time it has none. Once in world,
 `look`, `say`, `im`, `walk`, `sit`, `stand`, `touch`, `friends`, `ims`.
 
 Pictures (`ibasho shot`, the one in `look`) work once `shots_dirs` names
-Ibasho's pictures folder. Not usable yet with BorAIlis: `ibasho up`, `login`
-and `selfcheck` (they need the Second Life viewer's saved-login file and
-auto-login, and the build ops); notifications (answering
-dialogs, offers, teleport requests); money, build and inventory ops.
+Ibasho's pictures folder, and uploads once `upload_dirs` names its uploads
+folder. `IbashoAgent clickAt` (click a spot of the last picture) is BorAIlis's
+own op: the daemon passes it only with `allow = ["IbashoAgent clickAt"]`
+under `[policy]` in the person's `config.toml`.
+
+Not served: `textureStats`, `streamUI`, `hideAvatars`, `getHidden`, and what
+the bridge never serves (windows, menus, keys, links). Not usable with
+BorAIlis: `ibasho up` and `login` (they need the Second Life viewer's
+saved-login file).
+
+First things to try for the ops that only a grid answers, cheapest first:
+`balance`; `create` then `modify`, `link`, `unlink`, `take` and `rez` of a box
+on land where building is allowed; an upload with `quote` before a real one;
+L$1 paid to an account of the person's own.
 
 What the grid shows that the demo can't: object names and owners in
 `look`, incoming IMs, teleports between regions (`ibasho tp`), and how the

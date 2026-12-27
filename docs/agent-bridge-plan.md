@@ -81,6 +81,12 @@ Fork constraints you gave (taken from the pasted block in your request):
 
 ## 2. Ibasho surface → Aurora capability
 
+> **State on 2026-12-26.** The tables below are the plan as first written.
+> Everything in them is served now except `textureStats`, `streamUI`,
+> `hideAvatars` and `getHidden`; `registry.rs` in `borailis-bridge` is the
+> list that counts. BorAIlis adds `IbashoAgent clickAt`, and walks to a
+> coordinate find their own way round obstacles.
+
 Legend. **Have**: Aurora already does it, and the adapter only translates.
 **Partial**: the protocol side exists but some glue is missing.
 **Missing**: needs new viewer code. Rough sizes: **S** ≤ ½ day, **M** 1–3
@@ -386,6 +392,12 @@ Aurora's:
   stages its own copies first. Pointing its `agent.folder` setting at
   `<BorAIlis data>/agent/uploads` makes its paths land inside the sandbox,
   so the tooling needs no code change.
+- **As built.** Nothing is copied to a `staging/` folder: a named file is
+  resolved, checked and then read, and a model's own files are checked as the
+  importer resolves each one. A file swapped for a link between the check and
+  the read is not caught; Ibasho's daemon uploads from copies of its own,
+  which closes that gap in practice. A COLLADA `DOCTYPE` is skipped unread, not
+  refused: the parser expands no entities of its own.
 - **Not a real OS sandbox.** These checks keep bridge ops from naming files
   elsewhere. They don't confine the LEAP child process: that is the
   person's own program, running as the person.

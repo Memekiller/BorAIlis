@@ -54,3 +54,10 @@ same commit.
 | `crates/aurora-viewer/src/main.rs` | no `desktop_entry::install()` and no `aurora_updater::clear_deferred_cache()` with the feature | Both write to Aurora's own files (its menu entry, its cache) |
 | `crates/aurora-viewer/src/slurl_handoff.rs` | the session bus name from `branding::BUS_NAME` | A second launch never hands its link to a running Aurora |
 | `crates/aurora-viewer/src/ui/login.rs`, `ui/login/carousel.rs`, `ui/loading.rs`, `ui/update.rs`, `splash/card.rs` | the product's name from `branding::NAME` | These draw it without a message |
+| `crates/aurora-viewer/src/app.rs` | `self.borailis_cap(cap)` after `gaming_mode::cap` | The daemon's `IbashoMaxFPS`, `IbashoIdleFPS` and `IbashoIdleAfter` |
+| `crates/aurora-viewer/src/app.rs` | `borailis_window_event` first in `window_event`, `borailis_device_event` first in `device_event` | Spectator mode drops the person's mouse and keyboard before anything reads them |
+| `crates/aurora-viewer/src/app/inventory_drag.rs` | `prepare` and `InventoryDrop::selected` are `pub(super)` | The agent rezzes by the drag's own checks, without the edit tool |
+| `crates/aurora-viewer/src/imports/files.rs` | `mesh_scene` is `pub(crate)` | The agent's model uploads |
+| `crates/aurora-viewer/src/imports/files.rs` | `app::borailis::confined` in `relative_path` and `collada_image_path` | An agent's model can't name files outside its own folder; the person's imports are held to nothing |
+| `crates/aurora-i18n/locales/{en,fr,ja}.ftl` | `borailis-spectator-on`, `borailis-spectator-off`, at the end | The notices of spectator mode |
+| `crates/aurora-viewer/src/credentials.rs`, `desktop_entry.rs` (tests) | expect `branding`'s keyring names and `cli::DESKTOP_ID` | Follow the switches above |
