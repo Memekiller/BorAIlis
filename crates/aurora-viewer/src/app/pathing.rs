@@ -281,6 +281,13 @@ impl App {
         self.scene.update_path_detail(&self.world, None);
     }
 
+    /// BORAILIS: the plan under way is for a walk put aside or taken up
+    /// again (docs/borailis-hooks.md).
+    #[cfg(feature = "borailis")]
+    pub(super) fn pathing_forget(&mut self) {
+        self.pathing.cancel();
+    }
+
     /// The walk gets no nearer: another way, when there is one to try.
     pub(super) fn reroute_autopilot(&mut self) -> bool {
         let lift = self.pelvis_to_foot();

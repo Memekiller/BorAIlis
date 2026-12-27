@@ -46,6 +46,8 @@ pub(super) enum Wait {
     Encoding(super::uploads::Encoding),
     MeshQuote(super::uploads::MeshQuote),
     Uploaded(super::uploads::Sent),
+    Approach(super::approach::Approach),
+    Arrival(super::approach::Arrival),
 }
 
 pub(super) struct Pending {
@@ -178,6 +180,8 @@ impl App {
             Wait::Encoding(job) => self.borailis_encoding_step(job),
             Wait::MeshQuote(quote) => self.borailis_mesh_quote_step(quote, landed),
             Wait::Uploaded(sent) => self.borailis_uploaded_step(sent, landed),
+            Wait::Approach(to) => self.borailis_approach_step(to, waited),
+            Wait::Arrival(walk) => self.borailis_arrival_step(walk),
         }
     }
 
@@ -212,6 +216,9 @@ impl App {
                 error("the grid didn't tell the model's fee in time; nothing was uploaded")
             }
             Wait::Uploaded(_) => error("the grid didn't confirm the upload in time: look in the inventory before trying again"),
+            // (it ends by itself, `Approach::args.timeout`)
+            Wait::Approach(_) => error("the names around didn't arrive in time"),
+            Wait::Arrival(walk) => self.borailis_arrived(&walk, true),
             Wait::WearableSave { .. } => error("the grid didn't confirm the save in time"),
         }
     }

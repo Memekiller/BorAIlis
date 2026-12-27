@@ -11,6 +11,7 @@
 //! chat bar's commands, gestures or rewrites, so a line from the agent can
 //! never run a viewer command.
 
+mod approach;
 mod build;
 mod click;
 mod control;
@@ -23,6 +24,7 @@ mod observe;
 mod optics;
 mod panel;
 mod places;
+mod retreat;
 mod social;
 mod spectator;
 mod uploads;
@@ -139,6 +141,11 @@ pub(crate) struct AgentBridge {
     /// The autopilot under way last frame: its target and leader, for the
     /// LLAutopilot event when it ends.
     pilot: Option<Pilot>,
+    /// The steps back of a walk that is stuck.
+    retreats: retreat::Retreats,
+    /// The agent placed the camera itself: an overhead picture may be cut
+    /// open (optics.rs).
+    camera_placed: bool,
     /// The menu requests waiting for the menus.
     pub(super) menu: menu::Menu,
     /// The person's control panel.
@@ -168,6 +175,8 @@ impl Default for AgentBridge {
             spectator: None,
             spectator_keys: Default::default(),
             pilot: None,
+            retreats: Default::default(),
+            camera_placed: false,
             menu: Default::default(),
             control: Default::default(),
         }
@@ -239,7 +248,9 @@ impl App {
         self.borailis_optics();
         self.borailis_menu();
         self.borailis_notifications();
+        self.borailis_retreats();
         self.borailis_autopilot();
+        self.borailis_cutaway();
         self.borailis_chat();
         let heard = std::mem::take(&mut self.agent_bridge.heard);
         if let Some(b) = self.agent_bridge.bridge.as_mut() {
@@ -259,6 +270,8 @@ impl App {
         a.waits.clear();
         a.requested.clear();
         a.optics.clear();
+        a.retreats.clear();
+        a.camera_placed = false;
         a.menu.clear();
         a.views.clear();
         a.chat_seen = None;
@@ -372,8 +385,10 @@ impl App {
     /// The autopilot's end (a walk there, or a follow stopped), as
     /// LLAgentListener posts it on LLAutopilot: `{success}`.
     fn borailis_autopilot(&mut self) {
+        // (a step back is part of the walk it is for)
+        let goal = self.agent_bridge.retreats.goal();
         let now = self.autopilot.as_ref().map(|p| Pilot {
-            target: p.target,
+            target: goal.unwrap_or(p.target),
             leader: p.leader,
             within: p.stops_within(),
         });

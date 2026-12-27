@@ -285,6 +285,10 @@ impl App {
                 stop_distance,
                 allow_flying,
             } => self.borailis_walk(target, stop_distance, allow_flying),
+            Op::WalkTo(args) => {
+                self.borailis_approach(ticket, args);
+                return;
+            }
             Op::AutoPilotTarget(target) => self.borailis_walk_on(target),
             Op::ProbeGround { points, top, depth } => self.borailis_probe(&points, top, depth),
             Op::ClickAt(args) => self.borailis_click(&args),
@@ -322,6 +326,7 @@ impl App {
                     Some(handle) => {
                         let origin = self.world.region_offset(handle).unwrap_or(Vec3::ZERO);
                         self.world.scripted_camera.set(me, handle, &props, origin);
+                        self.agent_bridge.camera_placed = true;
                         Llsd::new_map()
                     }
                     None => error("not in a region"),
@@ -338,12 +343,14 @@ impl App {
                     }
                 } else {
                     self.world.scripted_camera.deactivate(me);
+                    self.agent_bridge.camera_placed = false;
                 }
                 Llsd::new_map()
             }
             Op::RemoveCameraParams => {
                 let me = self.world.agent_id;
                 self.world.scripted_camera.clear(me);
+                self.agent_bridge.camera_placed = false;
                 Llsd::new_map()
             }
             Op::FindObjects { prefix } => {
@@ -599,32 +606,29 @@ impl App {
     }
 
     /// `IbashoIM sessions`: the open conversations.
-    fn borailis_sessions(&self) -> Llsd {
+    /// One conversation, as `sessions` lists it and `history` names it.
+    pub(super) fn borailis_session(&self, s: &crate::world::social::ImSession) -> Llsd {
         let me = self.world.agent_id;
-        let list: Vec<Llsd> = self
-            .world
-            .social
-            .ims
-            .iter()
-            .map(|s| {
-                let mut m = Llsd::new_map();
-                let multi = self.world.groups.sessions.get(&s.other);
-                let (session, kind, other, ready) = match multi {
-                    Some(info) => (s.other, if info.group { "group" } else { "conference" }, Uuid::nil(), info.active),
-                    // a 1:1 conversation is kept by the other resident's id
-                    None => (Uuid::from_u128(s.other.as_u128() ^ me.as_u128()), "p2p", s.other, true),
-                };
-                m.insert("session_id", session);
-                m.insert("name", self.world.session_title(&s.other));
-                m.insert("type", kind);
-                m.insert("other_id", other);
-                m.insert("unread", s.unread as i32);
-                m.insert("offline", false);
-                m.insert("ready", ready);
-                m.insert("messages", s.lines.len() as i32);
-                m
-            })
-            .collect();
+        let mut m = Llsd::new_map();
+        let multi = self.world.groups.sessions.get(&s.other);
+        let (session, kind, other, ready) = match multi {
+            Some(info) => (s.other, if info.group { "group" } else { "conference" }, Uuid::nil(), info.active),
+            // a 1:1 conversation is kept by the other resident's id
+            None => (Uuid::from_u128(s.other.as_u128() ^ me.as_u128()), "p2p", s.other, true),
+        };
+        m.insert("session_id", session);
+        m.insert("name", self.world.session_title(&s.other));
+        m.insert("type", kind);
+        m.insert("other_id", other);
+        m.insert("unread", s.unread as i32);
+        m.insert("offline", false);
+        m.insert("ready", ready);
+        m.insert("messages", s.lines.len() as i32);
+        m
+    }
+
+    fn borailis_sessions(&self) -> Llsd {
+        let list: Vec<Llsd> = self.world.social.ims.iter().map(|s| self.borailis_session(s)).collect();
         let mut m = Llsd::new_map();
         m.insert("sessions", Llsd::Array(list));
         m

@@ -40,6 +40,12 @@ impl Optics {
         self.queue.push_back(Shot { ticket, path, ui });
     }
 
+    /// A picture with the interface is being taken: the person's windows
+    /// on the agent stay out of it.
+    pub(super) fn pictures_interface(&self) -> bool {
+        self.flight.as_ref().is_some_and(|f| f.shot.ui && f.job.is_none())
+    }
+
     pub(crate) fn clear(&mut self) {
         self.queue.clear();
         self.flight = None;
@@ -56,7 +62,41 @@ fn encode_and_write(w: u32, h: u32, px: Vec<u8>, path: PathBuf) -> Result<(), St
     borailis_bridge::sandbox::write_beside(&path, png.get_ref()).map_err(|e| format!("the picture couldn't be written ({e})"))
 }
 
+/// The viewer's own near plane (Camera::new).
+const NEAR: f32 = 0.1;
+/// An overhead picture taken under a roof is cut this far above our feet:
+/// over our head and most furniture, under the ceilings.
+const CUT: f32 = 2.1;
+
+/// The near plane for an eye looking straight down from `eye` on feet at
+/// `feet`, with a ceiling at `roof`; none when nothing is to be cut.
+fn cut_plane(eye: f32, feet: f32, roof: Option<f32>) -> Option<f32> {
+    let roof = roof.filter(|r| *r < eye)?;
+    let cut = (feet + CUT).min(roof - 0.05);
+    (eye - cut > NEAR).then_some(eye - cut)
+}
+
 impl App {
+    /// Once a frame: while the agent's own camera looks straight down on it
+    /// from above a ceiling (`ibasho overhead`), what is above head height
+    /// is left out, so that the picture shows the rooms like a plan and not
+    /// their roof.
+    pub(super) fn borailis_cutaway(&mut self) {
+        let down = self.agent_bridge.camera_placed && self.camera.forward().normalize_or(Vec3::X).z < -0.98;
+        let near = down.then(|| {
+            let me = self.world.agent.position;
+            let feet = me.z - self.pelvis_to_foot();
+            let from = me.with_z(feet + 1.2);
+            let up = self.camera.position.z - from.z;
+            let roof = (up > 0.0)
+                .then(|| self.scene.creation_surface(&self.world, (from, Vec3::Z), up, &mut Vec::new()))
+                .flatten()
+                .map(|(p, _)| p.z);
+            cut_plane(self.camera.position.z, feet, roof)
+        });
+        self.camera.near = near.flatten().unwrap_or(NEAR);
+    }
+
     /// Once a frame: a written picture answered, a taken frame sent to be
     /// written, the next one asked for.
     pub(super) fn borailis_optics(&mut self) {
@@ -88,6 +128,7 @@ impl App {
                     self.world.main_region,
                     self.camera.position,
                     self.camera.forward().normalize_or(Vec3::X),
+                    self.camera.near,
                     rays,
                 );
                 if let Some(v) = view {
@@ -136,5 +177,20 @@ impl App {
             asked: now,
             job: None,
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_roof_is_cut_and_under_its_ceiling() {
+        assert_eq!(cut_plane(60.0, 20.0, None), None);
+        // the ceiling is over the camera: it is in the room itself
+        assert_eq!(cut_plane(24.0, 20.0, Some(25.0)), None);
+        assert!((cut_plane(60.0, 20.0, Some(24.0)).expect("a cut") - 37.9).abs() < 1e-4);
+        // a low one
+        assert!((cut_plane(60.0, 20.0, Some(21.9)).expect("a cut") - 38.15).abs() < 1e-4);
     }
 }

@@ -88,6 +88,21 @@ pub enum Place {
     Region([f32; 3]),
 }
 
+/// A walk to an object rather than to a coordinate (BorAIlis's own).
+#[derive(Debug, Clone, PartialEq)]
+pub struct WalkToArgs {
+    /// Its id, the first characters of it, or part of its name or hover text.
+    pub object: String,
+    /// How far around to look for a name, in metres.
+    pub dist: f32,
+    /// Seconds to wait for the names around.
+    pub timeout: f32,
+    pub stop_distance: f32,
+    pub allow_flying: bool,
+    /// Answer once arrived, or after this many seconds; 0: once under way.
+    pub wait: f32,
+}
+
 /// What `clickAt` does with what the picture shows at that spot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClickAction {
@@ -179,6 +194,8 @@ pub enum Op {
         stop_distance: f32,
         allow_flying: bool,
     },
+    /// The same, to beside an object.
+    WalkTo(WalkToArgs),
     /// LLAgent setAutoPilotTarget: the walk under way goes there instead.
     AutoPilotTarget(Place),
     /// IbashoAgent probeGround: what is underfoot at each point.
@@ -413,6 +430,19 @@ fn place(a: &Llsd) -> ArgResult<Place> {
 }
 
 fn autopilot(a: &Llsd) -> ArgResult<Op> {
+    if a.has("object") {
+        if a.has("position") || a.has("target_global") {
+            return Err("give one of object, position or target_global".into());
+        }
+        return Ok(Op::WalkTo(WalkToArgs {
+            object: text(a, "object", 100)?.trim().to_owned(),
+            dist: num_or(a, "dist", 64.0, 1.0, 256.0)?,
+            timeout: num_or(a, "timeout", 8.0, 0.0, 60.0)?,
+            stop_distance: num_or(a, "stop_distance", 0.5, 0.0, 256.0)?,
+            allow_flying: flag(a, "allow_flying", true)?,
+            wait: num_or(a, "wait", 0.0, 0.0, 120.0)?,
+        }));
+    }
     Ok(Op::AutoPilot {
         target: place(a)?,
         stop_distance: num_or(a, "stop_distance", 0.0, 0.0, 256.0)?,

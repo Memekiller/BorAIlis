@@ -158,7 +158,10 @@ pub const APIS: &[Api] = &[
             ("requestTouch", "requestTouch {obj_uuid, face?}", true),
             (
                 "startAutoPilot",
-                "startAutoPilot {target_global | position, stop_distance?, allow_flying?}: walks round what is in the way",
+                "startAutoPilot {target_global | position | object, stop_distance?, allow_flying?}: walks round what is in the \
+                 way. object (BorAIlis's own): an id, its first 8 characters, or part of a name or hover text, the \
+                 nearest within dist=64; goes to a clear spot beside it -> {id, name?, pos, spot, dist, others?}, and \
+                 with wait=SECONDS answers on arrival -> {arrived, ...}",
                 true,
             ),
             ("setAutoPilotTarget", "setAutoPilotTarget {target_global | position}", true),

@@ -22,6 +22,13 @@ impl AutoPilot {
         }
     }
 
+    /// Taken up again from `position`, after a step back.
+    pub(crate) fn set_off_again(&mut self, position: Vec3) {
+        self.route = Route::default();
+        self.nav.set_off_again();
+        self.reset_progress(position);
+    }
+
     /// How near this walk ends.
     pub(crate) fn stops_within(&self) -> f32 {
         self.stop_distance

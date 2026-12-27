@@ -2,6 +2,10 @@
 //! two plans. It lives in the autopilot, so that it ends and moves with the
 //! walk.
 
+// BORAILIS: the agent's retreats (docs/borailis-hooks.md)
+#[cfg(feature = "borailis")]
+mod borailis;
+
 use super::trail::Trail;
 use super::*;
 use std::time::{Duration, Instant};

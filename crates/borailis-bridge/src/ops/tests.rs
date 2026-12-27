@@ -277,6 +277,17 @@ fn a_walk_takes_region_coordinates_too() {
 }
 
 #[test]
+fn a_walk_takes_an_object_too() {
+    let Op::WalkTo(w) = ok("LLAgent", "startAutoPilot", llsd_map! { "object" => " Charger ", "wait" => 30 }) else {
+        panic!("not a walk to an object");
+    };
+    assert_eq!((w.object.as_str(), w.dist, w.wait), ("Charger", 64.0, 30.0));
+    err("LLAgent", "startAutoPilot", llsd_map! { "object" => " " });
+    let at = Llsd::Array(vec![Llsd::Real(1.0); 3]);
+    err("LLAgent", "startAutoPilot", llsd_map! { "object" => "Charger", "position" => at });
+}
+
+#[test]
 fn probes_are_bounded_pairs() {
     let pair = Llsd::Array(vec![Llsd::Real(1.5), Llsd::Integer(2)]);
     assert_eq!(

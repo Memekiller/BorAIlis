@@ -194,6 +194,48 @@ fn walk_and_click(p: &mut Probe) {
         s(25),
     );
     std::thread::sleep(s(2));
+    // a chair against the far side of the wall: gone to round the wall, not
+    // up to the wall in front of it
+    let chair = p.ask(
+        "IbashoBuild",
+        "create",
+        llsd_map! {
+            "shape" => "box",
+            "pos" => point([from[0] + 4.8, from[1], from[2] - 0.4]),
+            "scale" => point([1.0, 1.0, 1.0]),
+        },
+        s(25),
+    );
+    std::thread::sleep(s(2));
+    let short: String = match chair.get("id") {
+        Llsd::Uuid(id) => id.to_string().chars().take(8).collect(),
+        _ => String::new(),
+    };
+    let there = p.ask("LLAgent", "startAutoPilot", llsd_map! { "object" => short, "wait" => 40 }, s(60));
+    let at = position(p);
+    eprintln!("probe: to the chair, now at {at:?} (wall at x {:.2}): {there:?}", from[0] + 4.0);
+    let nothing = p.ask(
+        "LLAgent",
+        "startAutoPilot",
+        llsd_map! { "object" => "no such thing", "timeout" => 2 },
+        s(20),
+    );
+    eprintln!("probe: to nothing: {nothing:?}");
+    p.ask(
+        "LLAgent",
+        "startAutoPilot",
+        llsd_map! { "position" => point(from), "stop_distance" => 0.5 },
+        s(10),
+    );
+    for _ in 0..80 {
+        std::thread::sleep(Duration::from_millis(250));
+        let state = p.ask("LLAgent", "getAutoPilot", Llsd::new_map(), s(10));
+        if !state.get("enabled").as_bool() {
+            break;
+        }
+    }
+    let from = position(p);
+
     let to = [from[0] + 8.0, from[1], from[2]];
     p.ask(
         "LLAgent",
@@ -267,6 +309,60 @@ fn walk_and_click(p: &mut Probe) {
             );
             eprintln!("probe: click {hit:?}");
         }
+    }
+}
+
+/// A walk the demo holds still (`AURORA_DEMO_AVATAR_TRAVEL=stuck-stop`): it
+/// steps back twice, then ends without arriving. At once: that demo follows
+/// an avatar by itself later on.
+fn stuck(p: &mut Probe) {
+    let s = Duration::from_secs;
+    let from = position(p);
+    let to = llsd_map! { "position" => point([from[0] + 8.0, from[1], from[2]]), "stop_distance" => 0.5 };
+    p.ask("LLAgent", "startAutoPilot", to, s(10));
+    let began = Instant::now();
+    while began.elapsed() < s(60) && p.ask("LLAgent", "getAutoPilot", Llsd::new_map(), s(10)).get("enabled").as_bool() {
+        std::thread::sleep(Duration::from_millis(250));
+    }
+    eprintln!("probe: the stuck walk ended after {:.1} s", began.elapsed().as_secs_f32());
+}
+
+/// A roof over the avatar, seen from above as `ibasho overhead` does, then
+/// from the same place slanting: `BORAILIS_PROBE_SHOT` and the same name
+/// with `-slant`.
+fn overhead(p: &mut Probe) {
+    let s = Duration::from_secs;
+    let me = position(p);
+    for (at, size) in [
+        ([me[0], me[1], me[2] + 4.0], [10.0, 10.0, 0.2]),
+        ([me[0] + 3.0, me[1], me[2] + 1.5], [0.3, 8.0, 5.0]),
+    ] {
+        let shape = llsd_map! { "shape" => "box", "pos" => point(at), "scale" => point(size) };
+        p.ask("IbashoBuild", "create", shape, s(25));
+    }
+    let Some(file) = std::env::var_os("BORAILIS_PROBE_SHOT") else {
+        return;
+    };
+    let file = file.to_string_lossy().into_owned();
+    let feet = me[2] - 0.9;
+    for (name, eye) in [
+        (file.clone(), [me[0], me[1] - 0.05, feet + 25.0]),
+        (file.replace(".png", "-slant.png"), [me[0], me[1] - 15.0, feet + 20.0]),
+    ] {
+        let params = llsd_map! {
+            "camera_pos" => point(eye), "focus_pos" => point([me[0], me[1], feet]),
+            "camera_locked" => true, "focus_locked" => true,
+        };
+        p.ask("LLAgent", "setCameraParams", params, s(10));
+        p.ask("LLAgent", "setFollowCamActive", llsd_map! { "active" => true }, s(10));
+        std::thread::sleep(s(3));
+        let shot = p.ask(
+            "LLViewerWindow",
+            "saveSnapshot",
+            llsd_map! { "filename" => name, "showui" => false },
+            s(40),
+        );
+        eprintln!("probe: overhead {shot:?}");
     }
 }
 
@@ -357,6 +453,26 @@ fn main() {
     eprintln!("probe: own chat line heard: {}", chat_seen.is_some());
     let done = p.event("IbashoEvents", s(1), |d| d.get("event") == &Llsd::from("move_done"));
     eprintln!("probe: move_done seen: {}", done.is_some());
+    match std::env::var("BORAILIS_PROBE_CASE").as_deref() {
+        Ok("stuck") => stuck(&mut p),
+        Ok("overhead") => overhead(&mut p),
+        // what a picture with the interface shows, and the conversations
+        Ok("interface") => {
+            let file = std::env::var("BORAILIS_PROBE_SHOT").unwrap_or_default();
+            let shot = llsd_map! { "filename" => file, "showui" => true };
+            let shot = p.ask("LLViewerWindow", "saveSnapshot", shot, Duration::from_secs(40));
+            eprintln!("probe: interface {shot:?}");
+            let sessions = p.ask("IbashoIM", "sessions", Llsd::new_map(), Duration::from_secs(10));
+            if let Llsd::Array(all) = sessions.get("sessions") {
+                for s in all {
+                    let of = llsd_map! { "session_id" => s.get("session_id").clone(), "count" => 2 };
+                    let h = p.ask("IbashoIM", "history", of, Duration::from_secs(10));
+                    eprintln!("probe: history {:?}", h.get("session"));
+                }
+            }
+        }
+        _ => {}
+    }
     if std::env::var_os("BORAILIS_PROBE_OPS").is_some() {
         later_ops(&mut p);
         walk_and_click(&mut p);

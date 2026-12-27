@@ -393,8 +393,18 @@ impl App {
         self.world.agent.yaw += step.yaw;
         self.autopilot_flags = step.flags;
         if let Some(finish) = step.finish {
+            // BORAILIS: the agent's step back is over (docs/borailis-hooks.md)
+            #[cfg(feature = "borailis")]
+            if self.borailis_retreated(finish) {
+                return;
+            }
             if finish == Finish::NoProgress {
                 if self.reroute_autopilot() || self.recover_blocked_follow() {
+                    return;
+                }
+                // BORAILIS: the agent's walk steps back and tries again
+                #[cfg(feature = "borailis")]
+                if self.borailis_retreat() {
                     return;
                 }
                 log::info!("autopilot: no nearer for too long, stopped");

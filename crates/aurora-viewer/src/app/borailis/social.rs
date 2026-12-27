@@ -127,7 +127,7 @@ impl App {
             .collect();
         lines.reverse();
         let mut m = Llsd::new_map();
-        m.insert("session", self.world.session_title(&key));
+        m.insert("session", self.borailis_session(s));
         m.insert("messages", Llsd::Array(lines));
         m
     }

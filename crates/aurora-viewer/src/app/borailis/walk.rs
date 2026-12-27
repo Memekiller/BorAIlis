@@ -53,7 +53,7 @@ impl App {
     }
 
     /// Where someone sent to `to` stands: on the floor there.
-    fn borailis_floor(&self, to: Vec3) -> Vec3 {
+    pub(super) fn borailis_floor(&self, to: Vec3) -> Vec3 {
         let support = self
             .scene
             .support_below(&self.world, to + Vec3::Z * LOOK_FROM, LOOK_DOWN)

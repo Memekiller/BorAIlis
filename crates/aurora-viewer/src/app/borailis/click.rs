@@ -26,6 +26,8 @@ pub(super) struct View {
     /// Where the picture's corners look, on a plane one metre ahead: top
     /// left, top right, bottom left, bottom right.
     pub corners: [Vec3; 4],
+    /// The near plane: nothing nearer is in the picture.
+    pub near: f32,
 }
 
 impl View {
@@ -35,6 +37,7 @@ impl View {
         region: Option<aurora_net::RegionHandle>,
         eye: Vec3,
         forward: Vec3,
+        near: f32,
         rays: [Option<(Vec3, Vec3)>; 4],
     ) -> Option<View> {
         let mut corners = [Vec3::ZERO; 4];
@@ -51,6 +54,7 @@ impl View {
             region,
             eye,
             corners,
+            near,
         })
     }
 
@@ -58,7 +62,7 @@ impl View {
     fn ray(&self, at: [f32; 2]) -> (Vec3, Vec3) {
         let [tl, tr, bl, br] = self.corners;
         let dir = tl.lerp(tr, at[0]).lerp(bl.lerp(br, at[0]), at[1]);
-        (self.eye, dir.normalize_or(Vec3::X))
+        (self.eye + dir * self.near, dir.normalize_or(Vec3::X))
     }
 }
 
@@ -205,19 +209,21 @@ impl App {
 mod tests {
     use super::*;
 
-    fn view(name: &str) -> View {
+    fn view(name: &str, near: f32) -> View {
         // looking along +x: +y left, +z up, 90 degrees across and down
         let d = |y: f32, z: f32| Some((Vec3::ZERO, Vec3::new(1.0, y, z).normalize()));
         let rays = [d(1.0, 1.0), d(-1.0, 1.0), d(1.0, -1.0), d(-1.0, -1.0)];
-        View::new(name.into(), None, Vec3::new(1.0, 2.0, 3.0), Vec3::X, rays).expect("view")
+        View::new(name.into(), None, Vec3::new(1.0, 2.0, 3.0), Vec3::X, near, rays).expect("view")
     }
 
     #[test]
     fn a_spot_of_the_picture_is_a_ray_of_its_camera() {
-        let v = view("a");
+        let v = view("a", 0.0);
         let (eye, dir) = v.ray([0.5, 0.5]);
         assert_eq!(eye, Vec3::new(1.0, 2.0, 3.0));
         assert!(dir.distance(Vec3::X) < 1e-5);
+        // an overhead picture cut open: what was cut off is not clicked
+        assert_eq!(view("b", 5.0).ray([0.5, 0.5]).0, Vec3::new(6.0, 2.0, 3.0));
         // a quarter from the left, three quarters down: exact, not an
         // interpolation of angles
         let (_, dir) = v.ray([0.25, 0.75]);
@@ -229,7 +235,7 @@ mod tests {
         let mut views = Views::default();
         assert!(views.find(None).is_none());
         for i in 0..KEPT + 2 {
-            views.keep(view(&format!("p{i}")));
+            views.keep(view(&format!("p{i}"), 0.0));
         }
         assert_eq!(views.find(None).map(|v| v.name.as_str()), Some("p17"));
         assert!(views.find(Some("p5")).is_some());
