@@ -31,6 +31,31 @@ window always work.
 (`config/agent-bridge.json`, `data/agent-bridge-state.json`, `data/agent/`),
 so a test never touches the person's own settings.
 
+## The control panel
+
+Me › Agent control panel, or its button at the top right of the login
+screen: no `--leap`, no terminal. Start runs Ibasho's daemon and links the
+viewer to it; the person logs the avatar in; the agent wakes once that
+avatar (the config's `agent.name`, no other) is in world. Stop is `ibasho
+keeper stop`: the agent wraps up, the avatar logs out, the viewer closes.
+For a Nanite Systems robot (a `personas` folder in the agent's folder) the
+sidecar runs with it, unless one was started by hand.
+
+The panel reads Ibasho's folder: `ibasho_home` in `agent-bridge.json`,
+`~/Ibasho` by default, with its Python in `venv/`. Another agent is another
+folder. It writes there only through Ibasho's commands, and the five
+`[keeper]` settings it shows, once Ibasho has accepted them. The code is
+`crates/borailis-bridge/src/control/` (Ibasho's side) and
+`app/borailis/{control,panel}.rs` (the viewer's). Nothing in it can be
+reached by an op: the agent can't start programs or raise its limits.
+
+In demo mode, `AURORA_DEMO_BORAILIS_PANEL=<step>[,<step>…]` opens it and
+presses its buttons in turn: `start`, `note`, `save` (a $3.30 daily limit),
+`stop`, `stop-now`, `bottom` to scroll to its end, or `open` for the window alone. Use a scratch Ibasho
+folder (`agent.name = "Aurora Demo"`, a non-Linden grid with a
+`login_uri`, its own ports) and a `keeper.claude` that stands in for Claude
+Code: the real one costs money.
+
 ## The probe, in demo mode
 
 `crates/borailis-bridge/examples/leap_probe.rs` is a LEAP child that walks

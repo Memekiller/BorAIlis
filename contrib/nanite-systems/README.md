@@ -42,6 +42,9 @@ Ibasho's `ibasho keeper setup` makes it (`~/Ibasho/life` by default). For a Nani
 
 ## Running, with each test
 
+BorAIlis's control panel (Me › Agent control panel) does all of this with
+one button, this sidecar included. By hand:
+
 ```bash
 ibasho daemon                                                     # terminal 1
 python contrib/nanite-systems/ns_sidecar.py                       # terminal 2 (Ibasho's Python)

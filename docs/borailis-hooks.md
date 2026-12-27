@@ -59,5 +59,9 @@ same commit.
 | `crates/aurora-viewer/src/app/inventory_drag.rs` | `prepare` and `InventoryDrop::selected` are `pub(super)` | The agent rezzes by the drag's own checks, without the edit tool |
 | `crates/aurora-viewer/src/imports/files.rs` | `mesh_scene` is `pub(crate)` | The agent's model uploads |
 | `crates/aurora-viewer/src/imports/files.rs` | `app::borailis::confined` in `relative_path` and `collada_image_path` | An agent's model can't name files outside its own folder; the person's imports are held to nothing |
-| `crates/aurora-i18n/locales/{en,fr,ja}.ftl` | `borailis-spectator-on`, `borailis-spectator-off`, at the end | The notices of spectator mode |
+| `crates/aurora-viewer/src/app.rs` | `self.borailis_windows(&ctx, &p)` before `match self.screen` where the interface is drawn | The agent's control panel, on the login screen and in world |
+| `crates/aurora-viewer/src/ui/bars.rs` | `app::borailis::menu_row` after Preferences | The panel's menu row |
+| `crates/aurora-viewer/src/ui/login/chrome.rs` | `app::borailis::login_button` left of Accessibility | The panel's button before login |
+| `crates/aurora-i18n/locales/{en,fr,ja}.ftl` | `borailis-spectator-*`, `borailis-panel-*`, at the end | The notices of spectator mode, the control panel |
+| `Cargo.lock`, `THIRD-PARTY-LICENSES.md` | `toml_writer` (with `toml_edit`'s writing side) | The control panel changes Ibasho's config.toml without losing its comments |
 | `crates/aurora-viewer/src/credentials.rs`, `desktop_entry.rs` (tests) | expect `branding`'s keyring names and `cli::DESKTOP_ID` | Follow the switches above |
