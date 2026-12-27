@@ -91,6 +91,9 @@ mod bus {
 
     const PATH: &str = "/org/aurora_viewer/AuroraViewer";
     const INTERFACE: &str = "org.aurora_viewer.AuroraViewer";
+    // BORAILIS: this build's own bus name: a link never lands in the other
+    // viewer (docs/borailis-hooks.md)
+    const BUS_NAME: &str = crate::branding::BUS_NAME;
     /// Past it, the launch starts a viewer of its own with the link.
     const HAND_OFF_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
@@ -106,7 +109,7 @@ mod bus {
     /// A bus name's elements hold only `[A-Za-z0-9_]` and do not start with
     /// a digit, and the whole name stays under 255 bytes.
     pub(super) fn name_for(demo: bool, title_slug: Option<&str>) -> String {
-        let mut name = String::from(INTERFACE);
+        let mut name = String::from(BUS_NAME);
         if demo {
             name.push_str(".Demo");
         }
@@ -224,10 +227,10 @@ mod tests {
     #[test]
     fn bus_names_are_valid() {
         use super::bus::name_for;
-        assert_eq!(name_for(false, None), "org.aurora_viewer.AuroraViewer");
+        assert_eq!(name_for(false, None), crate::branding::BUS_NAME);
         assert_eq!(
             name_for(true, Some("test-linux-slurl")),
-            "org.aurora_viewer.AuroraViewer.Demo.T_test_linux_slurl"
+            format!("{}.Demo.T_test_linux_slurl", crate::branding::BUS_NAME)
         );
         // non-ASCII letters of a title, a leading digit, a very long title
         for slug in ["été-2", "9lives", &"a".repeat(400)] {

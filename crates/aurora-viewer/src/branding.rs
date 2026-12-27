@@ -36,6 +36,19 @@ pub const DESKTOP_ID: &str = "borailis";
 #[cfg(not(feature = "borailis"))]
 pub const DESKTOP_ID: &str = "aurora-viewer";
 
+/// The name on the session bus where a second launch hands its link over
+/// (`slurl_handoff`): BorAIlis's links never go to a running Aurora.
+#[cfg(all(target_os = "linux", feature = "borailis"))]
+pub const BUS_NAME: &str = "org.borailis.BorAIlis";
+#[cfg(all(target_os = "linux", not(feature = "borailis")))]
+pub const BUS_NAME: &str = "org.aurora_viewer.AuroraViewer";
+
+/// Whether this build writes its menu entry at start (`desktop_entry`):
+/// the entry is Aurora's, `aurora-viewer.desktop`, which BorAIlis leaves
+/// alone.
+#[cfg(target_os = "linux")]
+pub const INSTALLS_DESKTOP_ENTRY: bool = !cfg!(feature = "borailis");
+
 /// The system keyring's services: BorAIlis never reads Aurora's saved
 /// logins, nor writes over them.
 #[cfg(feature = "borailis")]

@@ -48,3 +48,6 @@ same commit.
 | `crates/aurora-viewer/src/app.rs` | "Report a bug" goes to `branding::NEW_ISSUE` (none in BorAIlis) | Never to Aurora's tracker |
 | `crates/aurora-viewer/src/app/scripts.rs` | the script editor's `viewer_name` is `branding::NAME` | The external editor sees BorAIlis |
 | `crates/aurora-viewer/build.rs` | Windows exe icon and product name from `CARGO_FEATURE_BORAILIS` | `assets/borailis/borailis.ico`, "BorAIlis" |
+| `crates/aurora-viewer/src/main.rs` | no `desktop_entry::install()` and no `aurora_updater::clear_deferred_cache()` with the feature | Both write to Aurora's own files (its menu entry, its cache) |
+| `crates/aurora-viewer/src/slurl_handoff.rs` | the session bus name from `branding::BUS_NAME` | A second launch never hands its link to a running Aurora |
+| `crates/aurora-viewer/src/ui/login.rs`, `ui/login/carousel.rs`, `ui/loading.rs`, `ui/update.rs`, `splash/card.rs` | the product's name from `branding::NAME` | These draw it without a message |

@@ -258,7 +258,12 @@ fn main() -> anyhow::Result<()> {
     // Linux: the menu entry and the icon the window's app_id points to,
     // before the first window (the splash) maps; logged once the log is up
     #[cfg(target_os = "linux")]
-    let desktop_entry = desktop_entry::install();
+    // BORAILIS: that entry is Aurora's: this build leaves it (docs/borailis-hooks.md)
+    let desktop_entry = if branding::INSTALLS_DESKTOP_ENTRY {
+        desktop_entry::install()
+    } else {
+        Ok(Vec::new())
+    };
     // on screen at once, while the renderer prepares (splash/)
     splash::start();
     aurora_i18n::select("default", cli::get().language.as_deref());
@@ -417,7 +422,11 @@ fn run_viewer() -> anyhow::Result<()> {
     event_loop.set_control_flow(winit::event_loop::ControlFlow::Poll);
     // the cache clear an update could not do while the cache was held
     // (aurora-updater user_data.rs), before anything opens it
-    aurora_updater::clear_deferred_cache();
+    // BORAILIS: the updater's folders are Aurora's: this build, which never
+    // updates itself, leaves them (docs/borailis-hooks.md)
+    if !cfg!(feature = "borailis") {
+        aurora_updater::clear_deferred_cache();
+    }
     // the cache folder of this run, before anything uses it
     cache_location::init();
     // private browser profiles a crash left behind (search web tab)
