@@ -151,6 +151,12 @@ fn leader_steps(world: &World, id: uuid::Uuid, target: &AvatarTarget, lift: f32)
 impl App {
     /// "Walk around obstacles", also on for the demo that shows it.
     pub(super) fn walks_around(&self) -> bool {
+        // BORAILIS: the agent's walks and follows go round what is in the
+        // way, whatever the person's setting (docs/borailis-hooks.md)
+        #[cfg(feature = "borailis")]
+        if self.agent_bridge.active() {
+            return true;
+        }
         self.settings.walk_around_obstacles || (self.demo && crate::demo::pathing::mode().is_some())
     }
 

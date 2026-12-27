@@ -11,10 +11,12 @@
 //! chat bar's commands, gestures or rewrites, so a line from the agent can
 //! never run a viewer command.
 
+mod click;
 mod dispatch;
 mod notify;
 mod observe;
 mod optics;
+mod walk;
 
 use super::App;
 use borailis_bridge::Bridge;
@@ -71,6 +73,14 @@ fn leap_arg(a: &str, rest: &mut dyn Iterator<Item = String>) -> Option<Option<St
     Some(value.map(|v| v.trim().to_owned()).filter(|v| !v.is_empty()))
 }
 
+/// The autopilot as last seen.
+#[derive(Clone, Copy)]
+struct Pilot {
+    target: glam::Vec3,
+    leader: Option<uuid::Uuid>,
+    within: f32,
+}
+
 /// Requests carried out per frame at most.
 const PER_FRAME: usize = 32;
 
@@ -91,6 +101,8 @@ pub(crate) struct AgentBridge {
     ignored: HashMap<String, borailis_bridge::Llsd>,
     /// The agent's pictures waiting or under way.
     optics: optics::Optics,
+    /// The views those pictures were taken with, for clickAt.
+    views: click::Views,
     /// A `face` being turned to with the turn keys: the yaw, and when to
     /// give up.
     face_target: Option<(f32, Instant)>,
@@ -98,7 +110,7 @@ pub(crate) struct AgentBridge {
     notified: std::collections::HashSet<u64>,
     /// The autopilot under way last frame: its target and leader, for the
     /// LLAutopilot event when it ends.
-    pilot: Option<(glam::Vec3, Option<uuid::Uuid>)>,
+    pilot: Option<Pilot>,
 }
 
 impl Default for AgentBridge {
@@ -114,6 +126,7 @@ impl Default for AgentBridge {
             heard: Vec::new(),
             ignored: HashMap::new(),
             optics: Default::default(),
+            views: Default::default(),
             face_target: None,
             notified: Default::default(),
             pilot: None,
@@ -122,6 +135,11 @@ impl Default for AgentBridge {
 }
 
 impl AgentBridge {
+    /// Whether an agent drives this viewer now.
+    pub(crate) fn active(&self) -> bool {
+        self.bridge.is_some()
+    }
+
     fn start(&mut self) {
         self.tried = true;
         let Some(cmd) = LEAP.get() else {
@@ -165,6 +183,7 @@ impl App {
             self.agent_bridge.mover.active = None;
             self.agent_bridge.queries.clear();
             self.agent_bridge.optics.clear();
+            self.agent_bridge.views.clear();
             return;
         }
         self.borailis_post_state();
@@ -290,10 +309,14 @@ impl App {
     /// The autopilot's end (a walk there, or a follow stopped), as
     /// LLAgentListener posts it on LLAutopilot: `{success}`.
     fn borailis_autopilot(&mut self) {
-        let now = self.autopilot.as_ref().map(|p| (p.target, p.leader));
+        let now = self.autopilot.as_ref().map(|p| Pilot {
+            target: p.target,
+            leader: p.leader,
+            within: p.stops_within(),
+        });
         let was = std::mem::replace(&mut self.agent_bridge.pilot, now);
-        if let (Some((target, leader)), None) = (was, now) {
-            let success = leader.is_some() || self.world.agent.position.distance(target) < 3.0;
+        if let (Some(p), None) = (was, now) {
+            let success = p.leader.is_some() || self.world.agent.position.distance(p.target) < p.within + 1.0;
             if let Some(b) = self.agent_bridge.bridge.as_mut() {
                 b.emit(Event::Autopilot { success });
             }

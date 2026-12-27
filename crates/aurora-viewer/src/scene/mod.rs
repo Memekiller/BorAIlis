@@ -71,6 +71,9 @@ pub mod banlines;
 pub mod blend_order;
 mod blender_live;
 pub mod body_physics;
+// BORAILIS: the agent bridge's probes and clicks (docs/borailis-hooks.md)
+#[cfg(feature = "borailis")]
+mod borailis;
 pub mod build_hologram;
 pub mod complexity;
 pub mod creation_preview;

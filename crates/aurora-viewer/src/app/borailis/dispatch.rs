@@ -18,13 +18,13 @@ use uuid::Uuid;
 const STATES: &[&str] = &["STATE_LOGIN_WAIT", "STATE_PRECACHE", "STATE_STARTED"];
 
 impl App {
-    fn borailis_answer(&mut self, ticket: &Ticket, body: Llsd) {
+    pub(super) fn borailis_answer(&mut self, ticket: &Ticket, body: Llsd) {
         if let Some(b) = self.agent_bridge.bridge.as_mut() {
             b.answer(ticket, body);
         }
     }
 
-    fn borailis_emit(&mut self, ev: Event) {
+    pub(super) fn borailis_emit(&mut self, ev: Event) {
         if let Some(b) = self.agent_bridge.bridge.as_mut() {
             b.emit(ev);
         }
@@ -245,29 +245,12 @@ impl App {
             }
             Op::AutoPilot {
                 target,
-                stop_distance: _,
-                allow_flying: _,
-            } => {
-                // the main region's origin: our global position less our
-                // region-local one
-                let Some(g) = self.world.agent_global() else {
-                    return self.borailis_answer(&ticket, error("not in a region"));
-                };
-                let p = self.world.agent.position;
-                let local = Vec3::new(
-                    (target[0] - (g.x - p.x as f64)) as f32,
-                    (target[1] - (g.y - p.y as f64)) as f32,
-                    target[2] as f32,
-                );
-                // walkToClickedLocation's walk: not while flying or sitting
-                // (stop_distance and allow_flying are not followed yet)
-                if self.world.agent.flying || self.world.agent.is_sitting() {
-                    error("the avatar is flying or sitting; the autopilot walks")
-                } else {
-                    self.walk_to(local, false);
-                    Llsd::new_map()
-                }
-            }
+                stop_distance,
+                allow_flying,
+            } => self.borailis_walk(target, stop_distance, allow_flying),
+            Op::AutoPilotTarget(target) => self.borailis_walk_on(target),
+            Op::ProbeGround { points, top, depth } => self.borailis_probe(&points, top, depth),
+            Op::ClickAt(args) => self.borailis_click(&args),
             Op::Snapshot { path, ui } => {
                 // answered once the picture is written (optics.rs)
                 self.agent_bridge.optics.ask(ticket, path, ui);
@@ -412,7 +395,7 @@ impl App {
         self.borailis_answer(&ticket, reply);
     }
 
-    fn borailis_object_key(&self, id: &Uuid) -> Option<crate::world::objects::ObjKey> {
+    pub(super) fn borailis_object_key(&self, id: &Uuid) -> Option<crate::world::objects::ObjKey> {
         let idx = self.world.objects.index_of_uuid(id)?;
         self.world.objects.get(idx).map(|o| o.key)
     }
@@ -542,7 +525,7 @@ impl App {
     }
 
     /// A person as Ibasho names them: display name and username.
-    fn borailis_name(&self, id: &Uuid) -> Option<Llsd> {
+    pub(super) fn borailis_name(&self, id: &Uuid) -> Option<Llsd> {
         let display = self.world.person_name(id);
         let legacy = self.world.legacy_name(id);
         if display.is_none() && legacy.is_none() {
@@ -838,7 +821,7 @@ impl App {
 
 /// A legacy name as a username: "Ann Example" → "ann.example",
 /// "Ann Resident" → "ann" (Second Life's usernames).
-fn username(legacy: &str) -> String {
+pub(super) fn username(legacy: &str) -> String {
     let mut parts = legacy.split_whitespace();
     let first = parts.next().unwrap_or("").to_lowercase();
     match parts.next() {

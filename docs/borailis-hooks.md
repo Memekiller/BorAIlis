@@ -21,6 +21,9 @@ same commit.
 | `crates/aurora-viewer/src/app.rs` | `App::agent_bridge` field and its `Default` in `App::new` | The bridge's state |
 | `crates/aurora-viewer/src/app.rs` | `self.borailis_frame()` after `pump_network_events` | Requests and events once a frame |
 | `crates/aurora-viewer/src/app.rs` | `self.borailis_hold_keys(&mut i, dt)` in `update_move_input`, after the Controls window's held keys | `IbashoAgent move` held like keys |
+| `crates/aurora-viewer/src/app/pathing.rs` | `walks_around` is true while the bridge is linked | The agent's walks and follows go round obstacles, whatever the setting |
+| `crates/aurora-viewer/src/autopilot.rs` | `mod borailis;` (`autopilot/borailis.rs`) | A walk to a coordinate with a stop distance, routed like the person's |
+| `crates/aurora-viewer/src/scene/mod.rs` | `mod borailis;` (`scene/borailis.rs`) | `probeGround` and `clickAt` ask the scene what is under a point |
 | `crates/aurora-viewer/src/app/rlva_selftest.rs` | `self.agent_bridge.observe(&self.world, &event)` in `receive_event` | IMs, teleports and object properties for the bridge's events |
 | `crates/aurora-viewer/Cargo.toml` | `borailis` also turns on `aurora-net/borailis` and `aurora-version/borailis` | The grid and web servers see BorAIlis's name |
 | `crates/aurora-net/Cargo.toml`, `crates/aurora-version/Cargo.toml` | a `borailis` feature | The two switches below |

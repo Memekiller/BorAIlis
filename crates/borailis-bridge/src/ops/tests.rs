@@ -177,7 +177,7 @@ fn names_and_autopilot() {
             llsd_map! { "target_global" => target, "stop_distance" => 1 }
         ),
         Op::AutoPilot {
-            target: [256_100.5, 256_200.0, 25.0],
+            target: Place::Global([256_100.5, 256_200.0, 25.0]),
             stop_distance: 1.0,
             allow_flying: true
         }
@@ -259,4 +259,53 @@ fn follow_takes_the_leader() {
         }
     );
     err("LLAgent", "startFollowPilot", Llsd::new_map());
+}
+
+#[test]
+fn a_walk_takes_region_coordinates_too() {
+    let p = |x: f64| Llsd::Array(vec![Llsd::Real(x), Llsd::Integer(20), Llsd::Integer(25)]);
+    assert_eq!(
+        ok("LLAgent", "setAutoPilotTarget", llsd_map! { "position" => p(-10.0) }),
+        Op::AutoPilotTarget(Place::Region([-10.0, 20.0, 25.0]))
+    );
+    err("LLAgent", "startAutoPilot", llsd_map! { "position" => p(5000.0) });
+    err(
+        "LLAgent",
+        "startAutoPilot",
+        llsd_map! { "position" => p(1.0), "target_global" => p(1.0) },
+    );
+}
+
+#[test]
+fn probes_are_bounded_pairs() {
+    let pair = Llsd::Array(vec![Llsd::Real(1.5), Llsd::Integer(2)]);
+    assert_eq!(
+        ok("IbashoAgent", "probeGround", llsd_map! { "points" => vec![pair.clone()] }),
+        Op::ProbeGround {
+            points: vec![[1.5, 2.0]],
+            top: None,
+            depth: 40.0
+        }
+    );
+    err("IbashoAgent", "probeGround", llsd_map! {});
+    err("IbashoAgent", "probeGround", llsd_map! { "points" => vec![Llsd::Integer(1)] });
+    err("IbashoAgent", "probeGround", llsd_map! { "points" => vec![pair; MAX_PROBES + 1] });
+}
+
+#[test]
+fn a_click_is_a_spot_of_the_picture() {
+    let at = |x: i32, action: &str| llsd_map! { "x" => x, "y" => 180, "width" => 1280, "height" => 720, "action" => action };
+    assert_eq!(
+        ok("IbashoAgent", "clickAt", at(640, "sit")),
+        Op::ClickAt(ClickArgs {
+            at: [0.5, 0.25],
+            action: ClickAction::Sit,
+            shot: None
+        })
+    );
+    // outside the picture, an action it doesn't have, no size
+    err("IbashoAgent", "clickAt", at(1281, "touch"));
+    err("IbashoAgent", "clickAt", at(1, "buy"));
+    err("IbashoAgent", "clickAt", llsd_map! { "x" => 1, "y" => 1 });
+    assert_eq!(shot_name(std::path::Path::new("/a/b/20261205-1.bmp")), "20261205-1");
 }

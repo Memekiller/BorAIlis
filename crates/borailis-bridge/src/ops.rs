@@ -64,6 +64,34 @@ pub struct GetArgs {
     pub timeout: f32,
 }
 
+/// Where a walk goes: global metres (LLAgent's own), or BorAIlis's
+/// `position`, in the agent's region.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Place {
+    Global([f64; 3]),
+    Region([f32; 3]),
+}
+
+/// What `clickAt` does with what the picture shows at that spot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClickAction {
+    Touch,
+    Sit,
+    Walk,
+    /// Nothing: only say what is there.
+    Inspect,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ClickArgs {
+    /// The spot, 0..1 across and down the picture.
+    pub at: [f32; 2],
+    pub action: ClickAction,
+    /// The picture's file name (its folder and extension left out); none:
+    /// the last one taken.
+    pub shot: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Op {
     ImSend {
@@ -128,12 +156,22 @@ pub enum Op {
     Friends,
     Sessions,
     GetGroups,
-    /// Global metres; stop this far short; may fly there.
+    /// Stop this far short; may fly there.
     AutoPilot {
-        target: [f64; 3],
+        target: Place,
         stop_distance: f32,
         allow_flying: bool,
     },
+    /// LLAgent setAutoPilotTarget: the walk under way goes there instead.
+    AutoPilotTarget(Place),
+    /// IbashoAgent probeGround: what is underfoot at each point.
+    ProbeGround {
+        points: Vec<[f32; 2]>,
+        top: Option<f32>,
+        depth: f32,
+    },
+    /// IbashoAgent clickAt (BorAIlis's own).
+    ClickAt(ClickArgs),
     StopAutoPilot,
     /// LLViewerWindow saveSnapshot: the window (`ui`) or the world alone,
     /// written at `path` (checked against the sandbox before it is carried out).
@@ -211,6 +249,9 @@ pub fn parse(pump: &str, op: &str, a: &Llsd) -> Option<ArgResult<Op>> {
         ("IbashoIM", "sessions") => Ok(Op::Sessions),
         ("LLAgent", "getGroups") => Ok(Op::GetGroups),
         ("LLAgent", "startAutoPilot") => autopilot(a),
+        ("LLAgent", "setAutoPilotTarget") => place(a).map(Op::AutoPilotTarget),
+        ("IbashoAgent", "probeGround") => probe_ground(a),
+        ("IbashoAgent", "clickAt") => click_at(a).map(Op::ClickAt),
         ("LLAgent", "stopAutoPilot") => Ok(Op::StopAutoPilot),
         ("LLViewerWindow", "saveSnapshot") => snapshot(a),
         ("LLAgent", "getCamera") => Ok(Op::GetCamera),
@@ -305,7 +346,20 @@ fn teleport(a: &Llsd) -> ArgResult<Op> {
     Ok(Op::Teleport { region, pos })
 }
 
-fn autopilot(a: &Llsd) -> ArgResult<Op> {
+/// `target_global`, or `position` in the agent's region.
+fn place(a: &Llsd) -> ArgResult<Place> {
+    let height = |z: f64| (-100.0..=10_000.0).contains(&z);
+    if a.has("position") {
+        if a.has("target_global") {
+            return Err("give one of target_global or position".into());
+        }
+        let p = vec3(a, "position")?;
+        // a neighbour's ground too: a region or two away
+        if p[..2].iter().any(|c| c.abs() > 1024.0) || !height(p[2] as f64) {
+            return Err("position is out of range".into());
+        }
+        return Ok(Place::Region(p));
+    }
     let bad = || "target_global must be [x, y, z] in global metres".to_owned();
     let v = a.get("target_global").as_array();
     if v.len() != 3 {
@@ -319,14 +373,90 @@ fn autopilot(a: &Llsd) -> ArgResult<Op> {
             _ => return Err(bad()),
         };
     }
-    if !(-100.0..=10_000.0).contains(&target[2]) {
+    if !height(target[2]) {
         return Err("target_global's height is out of range".into());
     }
+    Ok(Place::Global(target))
+}
+
+fn autopilot(a: &Llsd) -> ArgResult<Op> {
     Ok(Op::AutoPilot {
-        target,
+        target: place(a)?,
         stop_distance: num_or(a, "stop_distance", 0.0, 0.0, 256.0)?,
         allow_flying: flag(a, "allow_flying", true)?,
     })
+}
+
+/// Ibasho: "at up to 256 points".
+pub const MAX_PROBES: usize = 256;
+
+fn probe_ground(a: &Llsd) -> ArgResult<Op> {
+    let bad = || format!("points must be 1 to {MAX_PROBES} pairs [x, y]");
+    let list = a.get("points").as_array();
+    if list.is_empty() || list.len() > MAX_PROBES {
+        return Err(bad());
+    }
+    let mut points = Vec::with_capacity(list.len());
+    for p in list {
+        let c = p.as_array();
+        if c.len() < 2 {
+            return Err(bad());
+        }
+        let mut at = [0.0; 2];
+        for (i, v) in c.iter().take(2).enumerate() {
+            at[i] = plain_num(v).filter(|n| n.abs() <= 1024.0).ok_or_else(bad)?;
+        }
+        points.push(at);
+    }
+    let top = match a.get("top") {
+        Llsd::Undef => None,
+        _ => Some(num_or(a, "top", 0.0, -100.0, 10_000.0)?),
+    };
+    Ok(Op::ProbeGround {
+        points,
+        top,
+        depth: num_or(a, "depth", 40.0, 0.1, 256.0)?,
+    })
+}
+
+/// `clickAt {x, y, width, height, action?, shot?}`: a pixel of the picture
+/// as the client saw it (it may have shrunk it: `width` and `height` are the
+/// ones it counted in).
+fn click_at(a: &Llsd) -> ArgResult<ClickArgs> {
+    let (w, h) = (num(a, "width")?, num(a, "height")?);
+    if !(1.0..=65_536.0).contains(&w) || !(1.0..=65_536.0).contains(&h) {
+        return Err("width and height are the picture's size in pixels".into());
+    }
+    let (x, y) = (num(a, "x")?, num(a, "y")?);
+    if !(0.0..=w).contains(&x) || !(0.0..=h).contains(&y) {
+        return Err("x and y must be inside the picture".into());
+    }
+    let action = match a.get("action") {
+        Llsd::Undef => ClickAction::Touch,
+        Llsd::String(s) => match s.as_str() {
+            "touch" => ClickAction::Touch,
+            "sit" => ClickAction::Sit,
+            "walk" => ClickAction::Walk,
+            "inspect" => ClickAction::Inspect,
+            _ => return Err("action must be touch, sit, walk or inspect".into()),
+        },
+        _ => return Err("action must be touch, sit, walk or inspect".into()),
+    };
+    let shot = match a.get("shot") {
+        Llsd::Undef => None,
+        _ => Some(shot_name(std::path::Path::new(&text(a, "shot", 1024)?))),
+    };
+    Ok(ClickArgs {
+        at: [x / w, y / h],
+        action,
+        shot,
+    })
+}
+
+/// A picture's name whatever its folder and extension: Ibasho's daemon turns
+/// the file the viewer wrote into a JPEG of the same name.
+pub fn shot_name(path: &std::path::Path) -> String {
+    path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
 /// LLAgentListener::setFollowCamParams's keys (llagentlistener.cpp), as
@@ -534,6 +664,15 @@ fn uuids(a: &Llsd, key: &str) -> ArgResult<Vec<Uuid>> {
             uuid(&m, "id").map_err(|_| format!("{key} must be a list of ids"))
         })
         .collect()
+}
+
+/// A number of a list, if it is one.
+fn plain_num(v: &Llsd) -> Option<f32> {
+    match v {
+        Llsd::Integer(i) => Some(*i as f32),
+        Llsd::Real(r) if r.is_finite() => Some(*r as f32),
+        _ => None,
+    }
 }
 
 fn num(a: &Llsd, key: &str) -> ArgResult<f32> {

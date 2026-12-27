@@ -8,6 +8,7 @@
 use super::super::App;
 use borailis_bridge::Llsd;
 use borailis_bridge::request::{Ticket, error};
+use glam::Vec3;
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -78,6 +79,20 @@ impl App {
             } else if let Some(g) = self.gfx.as_mut()
                 && let Some((w, h, px)) = g.renderer.captured.take()
             {
+                // the frame just drawn is the picture: the renderer and the
+                // camera still stand where it was drawn from
+                let (fw, fh) = (w as f32, h as f32);
+                let rays = [(0.0, 0.0), (fw, 0.0), (0.0, fh), (fw, fh)].map(|(x, y)| g.renderer.cursor_ray(x, y));
+                let view = super::click::View::new(
+                    borailis_bridge::ops::shot_name(&f.shot.path),
+                    self.world.main_region,
+                    self.camera.position,
+                    self.camera.forward().normalize_or(Vec3::X),
+                    rays,
+                );
+                if let Some(v) = view {
+                    self.agent_bridge.views.keep(v);
+                }
                 let (tx, rx) = crossbeam_channel::bounded(1);
                 let path = f.shot.path.clone();
                 std::thread::spawn(move || {

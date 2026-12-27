@@ -30,6 +30,9 @@
 //! no action, walk or teleport; "run" is the walk with running on
 //! (SetAlwaysRun), Aurora's own.
 
+// BORAILIS: the agent bridge's walks (docs/borailis-hooks.md)
+#[cfg(feature = "borailis")]
+mod borailis;
 mod route;
 
 use crate::pathing::nav::Navigator;

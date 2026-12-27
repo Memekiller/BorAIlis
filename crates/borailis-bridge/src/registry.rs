@@ -118,8 +118,14 @@ pub const APIS: &[Api] = &[
                 true,
             ),
             ("stop", "stop -> {was_moving, ...}", true),
-            ("probeGround", "probeGround {points, top?, depth=40}", false),
+            ("probeGround", "probeGround {points, top?, depth=40} -> {feet, points}", true),
             ("messages", "messages -> {date, count, max, left}", true),
+            (
+                "clickAt",
+                "clickAt {x, y, width, height, action=touch|sit|walk|inspect, shot?} -> {hit, pos, id?, ...}: \
+                 what a saveSnapshot picture shows at that pixel (BorAIlis's own)",
+                true,
+            ),
             ("spectator", "spectator {on?} -> {on}", false),
             ("renderUI", "renderUI {visible?} -> {visible}", false),
             ("streamUI", "streamUI {on?, ...}", false),
@@ -139,9 +145,10 @@ pub const APIS: &[Api] = &[
             ("requestTouch", "requestTouch {obj_uuid, face?}", true),
             (
                 "startAutoPilot",
-                "startAutoPilot {target_global, stop_distance?, allow_flying?}",
+                "startAutoPilot {target_global | position, stop_distance?, allow_flying?}: walks round what is in the way",
                 true,
             ),
+            ("setAutoPilotTarget", "setAutoPilotTarget {target_global | position}", true),
             ("stopAutoPilot", "stopAutoPilot", true),
             ("getAutoPilot", "getAutoPilot -> {enabled, target_global?, leader_id?}", true),
             (
