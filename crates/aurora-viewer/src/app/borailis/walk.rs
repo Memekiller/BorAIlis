@@ -42,6 +42,7 @@ impl App {
     fn borailis_place(&self, place: Place) -> Option<Vec3> {
         let v = match place {
             Place::Region(p) => Vec3::from(p),
+            Place::Level(p) => glam::Vec2::from(p).extend(self.world.agent.position.z),
             Place::Global(t) => {
                 // the region's origin: our global position less our local one
                 let g = self.world.agent_global()?;

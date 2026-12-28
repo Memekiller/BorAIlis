@@ -367,6 +367,23 @@ impl App {
         }
     }
 
+    /// The walk to a coordinate just begun, when its arrival is waited for.
+    pub(super) fn borailis_arrival(&self, wait: f32) -> Option<Arrival> {
+        let pilot = self.autopilot.as_ref().filter(|p| wait > 0.0 && p.leader.is_none())?;
+        let target = pilot.target;
+        let spot = if self.world.agent.flying {
+            target - Vec3::Z * self.pelvis_to_foot()
+        } else {
+            self.borailis_floor(target)
+        };
+        Some(Arrival {
+            target,
+            spot,
+            within: pilot.stops_within(),
+            reply: Llsd::new_map(),
+        })
+    }
+
     pub(super) fn borailis_arrival_step(&mut self, walk: &Arrival) -> Step {
         let ours = |p: &crate::autopilot::AutoPilot| p.leader.is_none() && p.target.truncate().distance(walk.target.truncate()) < 0.1;
         let ours_later = |goal: Vec3| goal.truncate().distance(walk.target.truncate()) < 0.1;

@@ -179,7 +179,8 @@ fn names_and_autopilot() {
         Op::AutoPilot {
             target: Place::Global([256_100.5, 256_200.0, 25.0]),
             stop_distance: 1.0,
-            allow_flying: true
+            allow_flying: true,
+            wait: 0.0
         }
     );
     err("LLAgent", "startAutoPilot", llsd_map! { "target_global" => vec![Llsd::Real(1.0)] });
@@ -268,6 +269,19 @@ fn a_walk_takes_region_coordinates_too() {
         ok("LLAgent", "setAutoPilotTarget", llsd_map! { "position" => p(-10.0) }),
         Op::AutoPilotTarget(Place::Region([-10.0, 20.0, 25.0]))
     );
+    // without a height, and waiting for the arrival
+    let flat = |x: f64| Llsd::Array(vec![Llsd::Real(x), Llsd::Integer(20)]);
+    assert_eq!(
+        ok("LLAgent", "startAutoPilot", llsd_map! { "position" => flat(10.5), "wait" => 60 }),
+        Op::AutoPilot {
+            target: Place::Level([10.5, 20.0]),
+            stop_distance: 0.5,
+            allow_flying: true,
+            wait: 60.0
+        }
+    );
+    err("LLAgent", "startAutoPilot", llsd_map! { "position" => flat(5000.0) });
+    err("LLAgent", "startAutoPilot", llsd_map! { "position" => flat(1.0), "wait" => 1000 });
     err("LLAgent", "startAutoPilot", llsd_map! { "position" => p(5000.0) });
     err(
         "LLAgent",

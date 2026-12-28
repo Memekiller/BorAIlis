@@ -290,7 +290,17 @@ impl App {
                 target,
                 stop_distance,
                 allow_flying,
-            } => self.borailis_walk(target, stop_distance, allow_flying),
+                wait,
+            } => {
+                let started = self.borailis_walk(target, stop_distance, allow_flying);
+                match self.borailis_arrival(wait).filter(|_| !started.has("error")) {
+                    Some(walk) => {
+                        self.agent_bridge.waits.push(ticket, wait, super::waits::Wait::Arrival(walk));
+                        return;
+                    }
+                    None => started,
+                }
+            }
             Op::WalkTo(args) => {
                 self.borailis_approach(ticket, args);
                 return;

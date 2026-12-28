@@ -86,6 +86,8 @@ pub struct GetArgs {
 pub enum Place {
     Global([f64; 3]),
     Region([f32; 3]),
+    /// `position` without a height: from our own, the floor is looked for.
+    Level([f32; 2]),
 }
 
 /// A walk to an object rather than to a coordinate (BorAIlis's own).
@@ -193,6 +195,8 @@ pub enum Op {
         target: Place,
         stop_distance: f32,
         allow_flying: bool,
+        /// Answer once arrived, or after this many seconds; 0: at once.
+        wait: f32,
     },
     /// The same, to beside an object.
     WalkTo(WalkToArgs),
@@ -403,12 +407,20 @@ fn place(a: &Llsd) -> ArgResult<Place> {
         if a.has("target_global") {
             return Err("give one of target_global or position".into());
         }
-        let p = vec3(a, "position")?;
+        let v = a.get("position").as_array();
+        let level = v.len() == 2;
+        let p = if level {
+            let mut m = Llsd::new_map();
+            m.insert("position", Llsd::Array(vec![v[0].clone(), v[1].clone(), Llsd::Integer(0)]));
+            vec3(&m, "position")?
+        } else {
+            vec3(a, "position")?
+        };
         // a neighbour's ground too: a region or two away
         if p[..2].iter().any(|c| c.abs() > 1024.0) || !height(p[2] as f64) {
             return Err("position is out of range".into());
         }
-        return Ok(Place::Region(p));
+        return Ok(if level { Place::Level([p[0], p[1]]) } else { Place::Region(p) });
     }
     let bad = || "target_global must be [x, y, z] in global metres".to_owned();
     let v = a.get("target_global").as_array();
@@ -443,10 +455,15 @@ fn autopilot(a: &Llsd) -> ArgResult<Op> {
             wait: num_or(a, "wait", 0.0, 0.0, 120.0)?,
         }));
     }
+    let wait = num_or(a, "wait", 0.0, 0.0, 120.0)?;
+    // an arrival waited for must be one the walk can make: at 0 it steps to
+    // and fro over the spot
+    let least = if wait > 0.0 { 0.5 } else { 0.0 };
     Ok(Op::AutoPilot {
         target: place(a)?,
-        stop_distance: num_or(a, "stop_distance", 0.0, 0.0, 256.0)?,
+        stop_distance: num_or(a, "stop_distance", 0.0, 0.0, 256.0)?.max(least),
         allow_flying: flag(a, "allow_flying", true)?,
+        wait,
     })
 }
 
