@@ -40,8 +40,9 @@ screen: no `--leap`, no terminal. Start runs Ibasho's daemon and links the
 viewer to it; the person logs the avatar in; the agent wakes once that
 avatar (the config's `agent.name`, no other) is in world. Stop is `ibasho
 keeper stop`: the agent wraps up, the avatar logs out, the viewer closes.
-For a Nanite Systems robot (a `personas` folder in the agent's folder) the
-sidecar runs with it, unless one was started by hand.
+With **The avatar is a Nanite Systems robot** on (`nanite_systems`, off by
+default), the sidecar of [contrib/nanite-systems](../contrib/nanite-systems/README.md)
+runs with it, unless one was started by hand.
 
 The panel reads Ibasho's folder: `ibasho_home` in `agent-bridge.json`,
 `~/Ibasho` by default, with its Python in `venv/`. Another agent is another

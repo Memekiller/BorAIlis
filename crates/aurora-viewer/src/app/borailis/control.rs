@@ -208,7 +208,7 @@ impl Control {
     /// Where the sidecar is written, when this agent needs one and has none
     /// of ours: beside the bridge's state, outside the agent's sandbox.
     fn sidecar_dir(&mut self) -> Option<PathBuf> {
-        let robot = matches!(&self.status, Some(Ok(s)) if s.body.is_some());
+        let robot = self.settings.as_ref().is_some_and(|s| s.nanite_systems);
         let mine = self.sidecar.as_mut().is_some_and(Sidecar::running);
         self.paths
             .as_ref()
@@ -532,8 +532,17 @@ impl App {
                     Switch::Scripted => s.scripted_agent_confirmed = on,
                     Switch::Currency => s.allow_currency_buy = on,
                     Switch::Land => s.allow_land_buy = on,
+                    Switch::Robot => s.nanite_systems = on,
                     Switch::Login => {}
                 });
+                if switch == Switch::Robot {
+                    let c = &mut self.agent_bridge.control;
+                    // at once when the agent runs, else with its next start
+                    c.sidecar_due = on && matches!(&c.status, Some(Ok(s)) if s.daemon);
+                    if !on {
+                        c.sidecar = None;
+                    }
+                }
                 if switch == Switch::Enabled && !on {
                     self.borailis_disconnect();
                 }
@@ -571,7 +580,7 @@ impl App {
     /// `AURORA_DEMO_BORAILIS_PANEL=<step>[,<step>…]`: open the panel in demo
     /// mode, then press Start (`start`), send a note (`note`), save a daily
     /// limit (`save`) or press Stop (`stop`), each once the one before is
-    /// done; `login` allows the agent's own login, `refused` has the grid
+    /// done; `robot` turns the Nanite Systems switch on, `login` allows the agent's own login, `refused` has the grid
     /// refuse one for want of a code, `bottom` scrolls to its end, `mind` and `journal` open the
     /// window on its thoughts.
     fn borailis_panel_demo(&mut self, ctx: &egui::Context) -> Option<Action> {
@@ -601,6 +610,7 @@ impl App {
                 Some(Action::Mind)
             }
             "login" => Some(Action::Set(Switch::Login, true)),
+            "robot" => Some(Action::Set(Switch::Robot, true)),
             "refused" => {
                 let refusal = aurora_net::NetEvent::LoginFailed {
                     error: "a demo refusal".into(),

@@ -28,6 +28,8 @@ pub(super) enum Switch {
     Land,
     /// The agent's avatar may log itself in.
     Login,
+    /// The avatar is a Nanite Systems robot.
+    Robot,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -406,7 +408,8 @@ impl Panel {
     fn agent(&mut self, ui: &mut egui::Ui, p: &Palette, view: &View, s: &Snapshot, out: &mut Vec<Action>) {
         let name = s.config.name.as_str();
         widgets::section_header(ui, p, "message-chatbot-filled", name);
-        if let Some(b) = &s.body {
+        let body = s.body.as_ref().filter(|_| view.settings.nanite_systems);
+        if let Some(b) = body {
             if !b.persona.is_empty() {
                 small(ui, tr!("borailis-panel-persona", persona = b.persona.as_str()), p.ink);
             }
@@ -505,6 +508,16 @@ impl Panel {
         }
         if set.auto_login && set.login_held {
             small(ui, tr!("borailis-panel-login-held", name = name), p.warn);
+        }
+        let mut v = set.nanite_systems;
+        let label = RichText::new(tr!("borailis-panel-robot")).size(12.0);
+        let r = widgets::switch_labeled_wrapped(ui, p, &mut v, label);
+        if r.on_hover_text(tr!("borailis-panel-robot-tip", name = name)).changed() && v != set.nanite_systems {
+            out.push(Action::Set(Switch::Robot, v));
+        }
+        let silent = s.is_some_and(|s| s.body.as_ref().is_none_or(|b| b.battery.is_none() && b.health.is_none()));
+        if set.nanite_systems && silent {
+            small(ui, tr!("borailis-panel-robot-silent"), p.muted);
         }
         if view.linked {
             let mut v = view.spectating;
@@ -638,7 +651,13 @@ mod tests {
             },
         ] {
             let status = Ok(snapshot(phase));
-            assert!(draw(&mut Panel::default(), &view(&status, &settings)).is_empty());
+            for nanite_systems in [false, true] {
+                let settings = BridgeSettings {
+                    nanite_systems,
+                    ..settings.clone()
+                };
+                assert!(draw(&mut Panel::default(), &view(&status, &settings)).is_empty());
+            }
         }
         for problem in [Problem::NoInstall, Problem::NoPython, Problem::Unreadable("x".into())] {
             assert!(draw(&mut Panel::default(), &view(&Err(problem), &settings)).is_empty());

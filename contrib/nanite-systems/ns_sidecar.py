@@ -226,8 +226,8 @@ def main(argv=None):
     from ibasho.api import Api, Down
     cfg = ibasho_config.load(Path(a.config) if a.config else None)
     life = Path(a.life) if a.life else cfg.agent_dir
-    if not (life / "personas").is_dir():
-        sys.exit(f"no personas/ folder in {life}: put the persona files there first")
+    if not life.is_dir():
+        sys.exit(f"no agent folder at {life}: `ibasho keeper setup` makes it")
     api = Api(cfg)
     while True:
         try:

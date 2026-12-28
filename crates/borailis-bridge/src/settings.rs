@@ -44,6 +44,9 @@ pub struct BridgeSettings {
     /// The last such login needed the person (password, code, terms): none
     /// is tried again before they have logged in by hand.
     pub login_held: bool,
+    /// The avatar is a Nanite Systems robot: its sidecar runs with the agent
+    /// (contrib/nanite-systems). Off until the person turns it on.
+    pub nanite_systems: bool,
 }
 
 impl Default for BridgeSettings {
@@ -60,6 +63,7 @@ impl Default for BridgeSettings {
             ibasho_home: None,
             auto_login: false,
             login_held: false,
+            nanite_systems: false,
         }
     }
 }
@@ -153,6 +157,7 @@ mod tests {
     fn defaults_are_off_and_missing_fields_take_them() {
         let s = BridgeSettings::default();
         assert!(!s.enabled && !s.allow_currency_buy && !s.allow_land_buy && !s.spectator && !s.auto_login);
+        assert!(!s.nanite_systems);
         let partial: BridgeSettings = serde_json::from_str(r#"{"enabled": true}"#).expect("json");
         assert!(partial.enabled);
         assert_eq!(partial.max_messages_per_day, DEFAULT_MESSAGE_CAP);

@@ -25,7 +25,7 @@ class SidecarTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.life = Path(self.tmp.name)
         (self.life / "personas").mkdir()
-        (self.life / "personas" / "bubbly.md").write_text("You are Sky, bubbly.")
+        (self.life / "personas" / "bubbly.md").write_text("You are bubbly.")
         self.side = Sidecar(self.life, ME)
         self.side.worn = {CONTROLLER}
 
@@ -38,7 +38,7 @@ class SidecarTests(unittest.TestCase):
         self.assertTrue(notes[0].wake)
         self.assertEqual(notes[0].data["persona"], "bubbly")
         text = (self.life / "persona.md").read_text()
-        self.assertIn("You are Sky, bubbly.", text)
+        self.assertIn("You are bubbly.", text)
         # the same persona again: noted, no wake
         again = self.side.handle(owner_say("[persona] activated bubbly"))
         self.assertFalse(again[0].wake)

@@ -80,7 +80,8 @@ pub struct Note {
     pub read: bool,
 }
 
-/// The Nanite Systems robot, from the sidecar's files.
+/// The Nanite Systems robot, from the sidecar's files; shown when the person
+/// says the avatar is one (`BridgeSettings::nanite_systems`).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Body {
     pub battery: Option<f32>,
@@ -98,7 +99,7 @@ pub struct Snapshot {
     pub spent: Spent,
     pub session: Option<Session>,
     pub notes: Vec<Note>,
-    /// None for an agent that isn't a Nanite Systems robot.
+    /// None while there is nothing from a Nanite Systems robot.
     pub body: Option<Body>,
     pub agent_folder: PathBuf,
     /// Ibasho's data folder: its pictures and upload copies are in it.
@@ -218,30 +219,21 @@ fn spent(usage: &Value, now: DateTime<Local>) -> Spent {
 }
 
 fn body(folder: &Path) -> Option<Body> {
-    if !folder.join("personas").is_dir() {
+    let ratio = |v: f64| (v as f32 / 100.0).clamp(0.0, 1.0);
+    let persona = std::fs::read_to_string(folder.join("persona.md")).unwrap_or_default();
+    let text = std::fs::read_to_string(folder.join("body.md")).unwrap_or_default();
+    if text.is_empty() && persona.is_empty() {
         return None;
     }
-    let st = json(&folder.join("body-status.json"));
-    let ratio = |v: f64| (v as f32).clamp(0.0, 1.0);
-    let persona = std::fs::read_to_string(folder.join("persona.md")).unwrap_or_default();
-    // "- Health: 99%" of body.md: the status file has no health of its own
-    let health = std::fs::read_to_string(folder.join("body.md"))
-        .unwrap_or_default()
-        .lines()
-        .find_map(|l| {
-            l.trim()
-                .strip_prefix("- Health:")?
-                .trim()
-                .strip_suffix('%')?
-                .trim()
-                .parse::<f64>()
-                .ok()
-        })
-        .map(|h| ratio(h / 100.0));
+    // "- Battery: 18% (charging) - low", "- Health: 99%", or "unknown". Not
+    // body-status.json's: the monitor sends that one only when it starts
+    let reading = |name: &str| text.lines().find_map(|l| l.trim().strip_prefix(name)).unwrap_or_default().trim();
+    let percent = |line: &str| line.split_once('%').and_then(|(n, _)| n.trim().parse::<f64>().ok());
+    let (battery, health) = (reading("- Battery:"), reading("- Health:"));
     Some(Body {
-        battery: num(&st, "charge-ratio").map(ratio),
-        health,
-        charging: num(&st, "charging").is_some_and(|c| c > 0.0),
+        battery: percent(battery).map(ratio),
+        health: percent(health).map(ratio),
+        charging: battery.contains("(charging)"),
         persona: persona
             .lines()
             .next()
@@ -463,14 +455,14 @@ mod tests {
         assert_eq!(i.snapshot(|_| Some(0.0)).err(), Some(Problem::NoInstall));
         let keeper = home.join("data/keeper");
         std::fs::create_dir_all(keeper.join("sessions")).expect("dir");
-        std::fs::create_dir_all(home.join("life/personas")).expect("dir");
+        std::fs::create_dir_all(home.join("life")).expect("dir");
         std::fs::write(i.config(), "[agent]\nname = \"Test Resident\"\n").expect("write");
         assert_eq!(i.snapshot(|_| Some(0.0)).err(), Some(Problem::NoPython));
         std::fs::create_dir_all(i.python().parent().expect("dir")).expect("dir");
         std::fs::write(i.python(), "").expect("write");
         std::fs::write(keeper.join("status.json"), "{broken").expect("write");
         let s = i.snapshot(|_| Some(0.0)).expect("read");
-        assert_eq!((s.phase, s.keeper), (Phase::Off, false));
+        assert_eq!((s.phase, s.keeper, s.body), (Phase::Off, false, None));
 
         let now = Local::now();
         let t = now.timestamp() as f64;
@@ -488,8 +480,8 @@ mod tests {
             "{\"op\":\"note\",\"id\":\"a\",\"t\":1,\"from\":\"person\",\"text\":\"hi\"}\nnoise\n{\"op\":\"read\",\"id\":\"a\",\"t\":2}\n",
         )
         .expect("write");
-        std::fs::write(home.join("life/body.md"), "- Battery: 93%\n- Health: 99%\n").expect("write");
-        std::fs::write(home.join("life/body-status.json"), "{\"charge-ratio\": 0.95, \"charging\": 1}").expect("write");
+        std::fs::write(home.join("life/body.md"), "- Battery: 93% (charging) - low\n- Health: 99%\n").expect("write");
+        std::fs::write(home.join("life/body-status.json"), "{\"charge-ratio\": 0.2, \"charging\": 0}").expect("write");
         std::fs::write(home.join("life/persona.md"), "<!-- active persona: medic; x -->\nhello").expect("write");
         std::fs::write(keeper.join("sessions/1.log"), "old").expect("write");
         std::fs::write(keeper.join("sessions/2.log"), "a\n\nb\n").expect("write");
@@ -509,7 +501,7 @@ mod tests {
         let b = s.body.expect("a robot");
         assert_eq!(
             (b.battery, b.health, b.charging, b.persona.as_str()),
-            (Some(0.95), Some(0.99), true, "medic")
+            (Some(0.93), Some(0.99), true, "medic")
         );
         assert!(!i.snapshot(|_| None).expect("read").keeper, "a dead keeper's fresh file");
         let _ = std::fs::remove_dir_all(&home);
