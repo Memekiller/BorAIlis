@@ -72,7 +72,8 @@ its source is in BorAIlis-$version-source.tar.gz, given with this archive.
 
 $start
 The agent needs Ibasho (github.com/studio-quire/ibasho), a Claude account and
-an avatar flagged as a scripted agent, all your own.
+an avatar flagged as a scripted agent, all your own. Your own Claude can set
+it up: github.com/Memekiller/BorAIlis, docs/borailis-setup.md.
 TXT
 
 cd "$dist"

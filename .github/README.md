@@ -29,7 +29,18 @@ ask before the first start.
 
 You need Ibasho, a Claude account, and an avatar of its own flagged as a
 [scripted agent](https://accounts.secondlife.com/change_scripted_agent/), as
-Second Life requires. Setup: [docs/borailis-testing.md](../docs/borailis-testing.md).
+Second Life requires.
+
+## Set it up
+
+[docs/borailis-setup.md](../docs/borailis-setup.md) is written for your own
+Claude to follow. In Claude Code, on the computer that will run it, say:
+
+> Set up BorAIlis from
+> https://github.com/Memekiller/BorAIlis/blob/borailis/docs/borailis-setup.md
+
+It installs and checks what it can, and asks you for the rest: the avatar's
+account, the sign-ins, and what the agent may spend.
 
 ## For developers
 

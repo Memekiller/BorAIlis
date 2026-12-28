@@ -1,5 +1,7 @@
 # Testing BorAIlis's agent bridge
 
+To set BorAIlis up and use it, see [borailis-setup.md](borailis-setup.md).
+
 ## Settings
 
 The bridge starts only when the viewer gets `--leap CMD` **and** the
@@ -193,9 +195,8 @@ under `[policy]` in the person's `config.toml`. The same goes for three more:
   viewer only, and kept until changed); without arguments, it reads them.
 
 Not served: `textureStats`, `streamUI`, `hideAvatars`, `getHidden`, and what
-the bridge never serves (windows, menus, keys, links). Not usable with
-BorAIlis: `ibasho up` and `login` (they need the Second Life viewer's
-saved-login file).
+the bridge never serves (windows, keys, links). `ibasho up` works once the
+agent may log in by itself (above); `ibasho login` is for Ibasho's own viewer.
 
 First things to try for the ops that only a grid answers, cheapest first:
 `balance`; `create` then `modify`, `link`, `unlink`, `take` and `rez` of a box
