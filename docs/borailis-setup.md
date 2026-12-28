@@ -173,14 +173,23 @@ run `ibasho login`: ignore that, BorAIlis keeps the login itself.
 ~/Ibasho/venv/bin/ibasho keeper setup
 ```
 
-This makes `~/Ibasho/life`, the agent's memory. If the person wants a
-character, write it with them in `life/character.md`, and add a line at the
-top of `life/README.md` telling the agent to read that file first. Whatever
+This makes `~/Ibasho/life`, the agent's memory. Two things go in it:
+
+- **How to live in BorAIlis**: copy
+  [contrib/agent-guide/borailis.md](../contrib/agent-guide/borailis.md) to
+  `life/borailis.md`. It tells the agent what this viewer does for it (finding
+  its way, following, listening), which also makes it cheaper to run.
+- **A character**, if the person wants one: write it with them in
+  `life/character.md`.
+
+Add a line at the top of `life/README.md` telling the agent to read those
+files first, before anything else. Whatever
 the character, it says it is an AI when someone sincerely asks. The rest of
 the folder belongs to the agent.
 
-An avatar that is a **Nanite Systems robot** can also feel its battery and
-health and switch personas: see
+Only if the avatar is a **Nanite Systems robot**: it can also feel its battery
+and health, and follow the persona set on its controller. That is off unless
+the person turns it on. Finish this page first, then follow
 [contrib/nanite-systems](../contrib/nanite-systems/README.md).
 
 **The person** signs in, in a terminal of their own (a browser opens):
@@ -260,7 +269,8 @@ once.
 Stop the agent and close BorAIlis. Put the new package's files in the same
 folder as the old ones. Settings, saved logins and the agent's memory are
 kept elsewhere and stay. For Ibasho: `git pull` in `~/Ibasho/source`, then the
-`pip install` of step 3 again.
+`pip install` of step 3 again. Copy a newer `borailis.md` over the one in
+`life`, unless the agent has changed it.
 
 ## When something is wrong
 
